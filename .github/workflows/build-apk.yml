@@ -36,18 +36,31 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -f app/google-services.json ]; then
-            echo "Found app/google-services.json"
-          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "Writing app/google-services.json from GOOGLE_SERVICES_JSON secret"
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          elif [ -f google-services.json ]; then
-            echo "Copying root google-services.json to app/google-services.json"
+          valid_json() {
+            python3 -m json.tool "$1" > /dev/null 2>&1
+          }
+
+          if [ -f app/google-services.json ] && valid_json app/google-services.json; then
+            echo "Found valid app/google-services.json"
+          elif [ -n "$GOOGLE_SERVICES_JSON" ] && printf '%s' "$GOOGLE_SERVICES_JSON" > /tmp/gs.json && valid_json /tmp/gs.json; then
+            echo "Writing validated app/google-services.json from GOOGLE_SERVICES_JSON secret"
+            cp /tmp/gs.json app/google-services.json
+          elif [ -f google-services.json ] && valid_json google-services.json; then
+            echo "Copying validated root google-services.json to app/google-services.json"
             cp google-services.json app/google-services.json
+          elif [ -f INK_AND_DREAMS_Android_Project_Firebase_Ready.zip ] && unzip -p INK_AND_DREAMS_Android_Project_Firebase_Ready.zip Ink-Dreame-main/app/google-services.json > /tmp/gs_zip.json 2>/dev/null && valid_json /tmp/gs_zip.json; then
+            echo "Using validated app/google-services.json from INK_AND_DREAMS_Android_Project_Firebase_Ready.zip"
+            cp /tmp/gs_zip.json app/google-services.json
           else
-            echo "::error::app/google-services.json eksik! GitHub Settings > Secrets and variables > Actions alanına GOOGLE_SERVICES_JSON secret'ı ekleyin."
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              echo "::error::GOOGLE_SERVICES_JSON secret geçerli JSON değil (yalnızca { ile başlayıp } ile biten metni yapıştırın)."
+            else
+              echo "::error::app/google-services.json eksik! GitHub Ayarlar > Sırlar ve değişkenler > Eylemler alanına GOOGLE_SERVICES_JSON secret'ı ekleyin."
+            fi
+            rm -f /tmp/gs.json /tmp/gs_zip.json
             exit 1
           fi
+          rm -f /tmp/gs.json /tmp/gs_zip.json
 
       - name: Create CI debug keystore if missing
         run: |
