@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.firebase.InkDreamsRepository
 import com.example.data.model.ChatMessage
 import com.example.data.model.GameToast
+import com.example.data.model.IstanbulDistrict
 import com.example.data.model.LiteraryBackground
 import com.example.data.model.Manuscript
 import com.example.data.model.OfflineSummary
@@ -19,7 +20,11 @@ import com.example.data.model.RingOption
 import com.example.data.model.ShowcaseBook
 import com.example.data.model.SignableAuthor
 import com.example.data.model.SocialEvent
+import com.example.data.model.TimeMood
+import com.example.data.model.VehicleKind
+import com.example.data.model.VehicleState
 import com.example.data.model.VenueId
+import com.example.data.model.districtAt
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -132,6 +137,9 @@ class GameViewModel(
     private val _isMoving = MutableStateFlow(false)
     val isMoving = _isMoving.asStateFlow()
 
+    private val _isSprinting = MutableStateFlow(false)
+    val isSprinting = _isSprinting.asStateFlow()
+
     private val _isSeated = MutableStateFlow(false)
     val isSeated = _isSeated.asStateFlow()
 
@@ -147,8 +155,17 @@ class GameViewModel(
     private val _worldTime = MutableStateFlow(0f)
     val worldTime = _worldTime.asStateFlow()
 
-    private val _taxiX = MutableStateFlow(-28f)
-    val taxiX = _taxiX.asStateFlow()
+    private val _timeMood = MutableStateFlow(TimeMood.GOLDEN)
+    val timeMood = _timeMood.asStateFlow()
+
+    private val _currentDistrict = MutableStateFlow(IstanbulDistrict.MODA_BAHARIYE)
+    val currentDistrict = _currentDistrict.asStateFlow()
+
+    private val _districtBanner = MutableStateFlow<IstanbulDistrict?>(null)
+    val districtBanner = _districtBanner.asStateFlow()
+
+    private val _gpsTargetVenue = MutableStateFlow<VenueId?>(null)
+    val gpsTargetVenue = _gpsTargetVenue.asStateFlow()
 
     private val _nearestVenue = MutableStateFlow<VenueId?>(VenueId.STUDIO)
     val nearestVenue = _nearestVenue.asStateFlow()
@@ -171,12 +188,29 @@ class GameViewModel(
     private val _toast = MutableStateFlow<GameToast?>(null)
     val toast = _toast.asStateFlow()
 
+    val vehicles = listOf(
+        VehicleState(1, VehicleKind.TAXI, -28f, -1.0f, -60f, 60f, 1f, 9.2f, "#F2BE22"),
+        VehicleState(2, VehicleKind.TAXI, 24f, -3.2f, -60f, 60f, -1f, 10.6f, "#F2BE22"),
+        VehicleState(3, VehicleKind.VAN, -4f, -0.8f, -60f, 60f, 1f, 7.0f, "#E6E9ED"),
+        VehicleState(4, VehicleKind.TRAM, -38f, -21.0f, -62f, 62f, 1f, 6.2f, "#C0392B"),
+        VehicleState(5, VehicleKind.FERRY, -16f, 32.5f, -72f, 72f, 1f, 3.6f, "#FAF6EE")
+    )
+
     val pedestrians = listOf(
-        PedestrianState(1, -24f, 2.2f, -32f, 26f, 1f, 2.1f, "#2C1E1A", "#4F6F61", "#E4B896"),
-        PedestrianState(2, 8f, 3.6f, -18f, 30f, -1f, 1.8f, "#6B432A", "#2F6E7E", "#F2D2B6"),
-        PedestrianState(3, -5f, -5.8f, -26f, 24f, 1f, 2.3f, "#1E1A18", "#A84A35", "#D29B72"),
-        PedestrianState(4, 15f, -6.2f, -20f, 30f, -1f, 1.6f, "#B27A43", "#8A6D4F", "#F2D2B6"),
-        PedestrianState(5, -18f, 9.2f, -30f, 28f, 1f, 1.5f, "#3B281E", "#7A4A5C", "#E4B896")
+        PedestrianState(1, -24f, 2.2f, -46f, 18f, 1f, 2.1f, "#2C1E1A", "#4F6F61", "#E4B896"),
+        PedestrianState(2, 8f, 3.6f, -18f, 36f, -1f, 1.8f, "#6B432A", "#2F6E7E", "#F2D2B6"),
+        PedestrianState(3, -5f, -5.8f, -40f, 28f, 1f, 2.3f, "#1E1A18", "#A84A35", "#D29B72"),
+        PedestrianState(4, 15f, -6.2f, -20f, 44f, -1f, 1.6f, "#B27A43", "#8A6D4F", "#F2D2B6"),
+        PedestrianState(5, -18f, 11.2f, -42f, 26f, 1f, 1.5f, "#3B281E", "#7A4A5C", "#E4B896"),
+        PedestrianState(6, 32f, 2.6f, 20f, 52f, 1f, 2.0f, "#1E1A18", "#2B3E50", "#D29B72"),
+        PedestrianState(7, 42f, -6.0f, 22f, 52f, -1f, 1.9f, "#6B432A", "#6E3B33", "#E4B896"),
+        PedestrianState(8, -22f, -25.0f, -42f, 12f, 1f, 2.1f, "#3B281E", "#C99A4E", "#F2D2B6"),
+        PedestrianState(9, 18f, -25.2f, 8f, 46f, -1f, 1.7f, "#2C1E1A", "#7C3E4F", "#E4B896"),
+        PedestrianState(10, -4f, -35.0f, -32f, 14f, 1f, 1.4f, "#7C7D82", "#3A5A6B", "#F2D2B6"),
+        PedestrianState(11, -34f, 10.6f, -48f, -18f, 1f, 1.6f, "#1E1A18", "#567D5C", "#B87A52"),
+        PedestrianState(12, 16f, 11.4f, -10f, 42f, -1f, 1.9f, "#B27A43", "#2F6E7E", "#E4B896"),
+        PedestrianState(13, 28f, -17.5f, 10f, 50f, 1f, 2.2f, "#2C1E1A", "#8E5C3E", "#D29B72"),
+        PedestrianState(14, -10f, -17.2f, -44f, 4f, -1f, 2.0f, "#3B281E", "#A84A35", "#F2D2B6")
     )
 
     private var joystickX = 0f
@@ -280,10 +314,12 @@ class GameViewModel(
                 lastFrameMs = now
                 _worldTime.value += dt
 
-                // Moving yellow Kadıköy taxi
-                var tx = _taxiX.value + dt * 6.5f
-                if (tx > 42f) tx = -42f
-                _taxiX.value = tx
+                // Moving Istanbul traffic: taxis, van, red nostalgic tram & Marmara ferry
+                for (v in vehicles) {
+                    v.x += v.dir * v.speed * dt
+                    if (v.dir > 0f && v.x > v.maxX) v.x = v.minX
+                    if (v.dir < 0f && v.x < v.minX) v.x = v.maxX
+                }
 
                 // Moving ambient pedestrians
                 for (ped in pedestrians) {
@@ -313,10 +349,16 @@ class GameViewModel(
 
                     val mag = hypot(mx, mz)
                     if (mag > 0.08f) {
-                        val speed = 8.4f
-                        val nextX = (_playerX.value + mx * speed * dt).coerceIn(-33f, 33f)
-                        val maxZ = if (kotlin.math.abs(nextX) <= 3.6f) 24f else 10.2f
-                        val nextZ = (_playerZ.value + mz * speed * dt).coerceIn(-21f, maxZ)
+                        val speed = if (_isSprinting.value) 14.5f else 9.0f
+                        val nextX = (_playerX.value + mx * speed * dt).coerceIn(-54f, 54f)
+                        val onMarriagePier = kotlin.math.abs(nextX) <= 3.6f
+                        val onFerryPier = nextX in -30.0f..-22.0f
+                        val maxZ = when {
+                            onMarriagePier -> 27f
+                            onFerryPier -> 25f
+                            else -> 13.4f
+                        }
+                        val nextZ = (_playerZ.value + mz * speed * dt).coerceIn(-39f, maxZ)
                         _playerX.value = nextX
                         _playerZ.value = nextZ
                         _playerFacing.value = atan2(mx, mz)
@@ -336,11 +378,28 @@ class GameViewModel(
                     _typingPulse.value = 0f
                 }
 
+                // District entry detection with cinematic banner
+                val distNow = districtAt(_playerX.value, _playerZ.value)
+                if (distNow != _currentDistrict.value) {
+                    _currentDistrict.value = distNow
+                    triggerDistrictBanner(distNow)
+                }
+
+                // Auto-clear GPS waypoint on arrival
+                val gps = _gpsTargetVenue.value
+                if (gps != null) {
+                    val doorZ = if (gps == VenueId.PIER || gps == VenueId.FERRY_TERMINAL) gps.z - 2f else gps.z + gps.depth * 0.5f + 1.8f
+                    if (hypot(_playerX.value - gps.x, _playerZ.value - doorZ) < 6.0f) {
+                        _gpsTargetVenue.value = null
+                        showToast("${gps.title} noktasına ulaştın!", gps.district.accentHex)
+                    }
+                }
+
                 // Find nearest interactive venue
                 var closest: VenueId? = null
-                var closestDist = 6.2f
+                var closestDist = 6.6f
                 for (venue in VenueId.entries) {
-                    val doorZ = if (venue == VenueId.PIER) venue.z - 2f else venue.z + venue.depth * 0.5f + 1.8f
+                    val doorZ = if (venue == VenueId.PIER || venue == VenueId.FERRY_TERMINAL) venue.z - 2f else venue.z + venue.depth * 0.5f + 1.8f
                     val d = hypot(_playerX.value - venue.x, _playerZ.value - doorZ)
                     if (d < closestDist) {
                         closestDist = d
@@ -448,6 +507,36 @@ class GameViewModel(
         typingDecay = 0.55f
     }
 
+    fun toggleSprint() {
+        _isSprinting.value = !_isSprinting.value
+    }
+
+    fun cycleTimeMood() {
+        val next = _timeMood.value.next()
+        _timeMood.value = next
+        showToast("Saat: ${next.displayHour}:00 · ${next.label}", "#1B2A38")
+    }
+
+    fun setGpsTarget(venue: VenueId) {
+        _gpsTargetVenue.value = venue
+        _activePanel.value = ActivePanel.NONE
+        showToast("GPS rota çizildi: ${venue.title}", "#C99A4E")
+    }
+
+    fun clearGpsTarget() {
+        _gpsTargetVenue.value = null
+    }
+
+    private fun triggerDistrictBanner(district: IstanbulDistrict) {
+        _districtBanner.value = district
+        viewModelScope.launch {
+            delay(3200L)
+            if (_districtBanner.value == district) {
+                _districtBanner.value = null
+            }
+        }
+    }
+
     // --- Character Creator ---
     fun createProfile(profile: PlayerProfile) {
         viewModelScope.launch {
@@ -482,14 +571,20 @@ class GameViewModel(
 
     // --- Venue Interactions ---
     fun fastTravelTo(venue: VenueId) {
-        val doorZ = if (venue == VenueId.PIER) venue.z - 2f else venue.z + venue.depth * 0.5f + 2.2f
+        val doorZ = if (venue == VenueId.PIER || venue == VenueId.FERRY_TERMINAL) venue.z - 2f else venue.z + venue.depth * 0.5f + 2.2f
         _playerX.value = venue.x
         _playerZ.value = doorZ
         _playerFacing.value = 0f
         walkTarget = null
+        _gpsTargetVenue.value = null
         _isSeated.value = false
         _activePanel.value = ActivePanel.NONE
-        showToast("${venue.title} önüne geldin.")
+        val distNow = districtAt(venue.x, doorZ)
+        if (distNow != _currentDistrict.value) {
+            _currentDistrict.value = distNow
+            triggerDistrictBanner(distNow)
+        }
+        showToast("Taksi ile ${venue.title} önüne geldin.")
         (profileState.value as? ProfileUiState.Ready)?.profile?.let { pushPresence(it, force = true) }
     }
 
@@ -497,7 +592,7 @@ class GameViewModel(
         val venue = _nearestVenue.value ?: return
         val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
         when (venue) {
-            VenueId.STUDIO, VenueId.LIBRARY, VenueId.COFFEE -> openWritingDesk(venue, null)
+            VenueId.STUDIO, VenueId.LIBRARY, VenueId.COFFEE, VenueId.SAHAF_CARSI -> openWritingDesk(venue, null)
             VenueId.PUBLISHERS -> {
                 _publishingInitialTab.value = 0
                 _activePanel.value = ActivePanel.PUBLISHING
@@ -532,6 +627,40 @@ class GameViewModel(
                         showToast("Çıtır simit & çay! +30 enerji, +12 ilham.", "#C99A4E")
                     }
                 } else showToast("Simit için 35 ₺ gerekli.", "#A84A35")
+            }
+            VenueId.MODA_PARK -> {
+                viewModelScope.launch {
+                    repository.updateProfileFields(
+                        mapOf(
+                            "energy" to (profile.energy + 28).coerceAtMost(100),
+                            "inspiration" to (profile.inspiration + 18).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Moda Çay Bahçesi'nde deniz havası! +28 enerji, +18 ilham.", "#4F6F61")
+                }
+            }
+            VenueId.FERRY_TERMINAL -> {
+                viewModelScope.launch {
+                    repository.updateProfileFields(
+                        mapOf(
+                            "inspiration" to (profile.inspiration + 20).coerceAtMost(100),
+                            "energy" to (profile.energy + 12).coerceAtMost(100)
+                        )
+                    )
+                    fastTravelTo(VenueId.GALATA_TOWER)
+                    showToast("Vapur ile Galata & Karaköy'e geçtin! +20 ilham.", "#2F6E7E")
+                }
+            }
+            VenueId.GALATA_TOWER -> {
+                viewModelScope.launch {
+                    repository.updateProfileFields(
+                        mapOf(
+                            "reputation" to (profile.reputation + 16),
+                            "inspiration" to (profile.inspiration + 28).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Galata'dan İstanbul manzarası! +16 itibar, +28 ilham.", "#C99A4E")
+                }
             }
             VenueId.GALLERY -> {
                 val hasPublished = manuscripts.value.any { it.stageEnum() == PublishingStage.PUBLISHED }

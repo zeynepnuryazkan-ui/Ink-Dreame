@@ -39,6 +39,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,11 +66,27 @@ import com.example.ui.world.parseHexColor
 
 @Composable
 fun DistrictMapSheet(
+    playerX: Float,
+    playerZ: Float,
+    currentDistrict: com.example.data.model.IstanbulDistrict,
     currentVenue: VenueId?,
+    gpsTarget: VenueId?,
+    vehicles: List<com.example.data.model.VehicleState>,
+    onlinePlayers: List<com.example.data.model.PlayerPresence>,
+    selfUserId: String,
+    onSetGps: (VenueId) -> Unit,
     onFastTravel: (VenueId) -> Unit,
     onClose: () -> Unit
 ) {
     BackHandler { onClose() }
+    var selectedDistrict by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<com.example.data.model.IstanbulDistrict?>(null)
+    }
+    val filteredVenues = androidx.compose.runtime.remember(selectedDistrict) {
+        if (selectedDistrict == null) VenueId.entries
+        else VenueId.entries.filter { it.district == selectedDistrict }
+    }
+
     Surface(
         color = ParchmentLight,
         modifier = Modifier
@@ -75,6 +95,7 @@ fun DistrictMapSheet(
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -83,54 +104,187 @@ fun DistrictMapSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Text("Kadıköy–Moda Haritası", style = MaterialTheme.typography.headlineSmall, color = InkNavy)
-                    Text("12 etkileşimli mekâna tek dokunuşla ulaş.", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("İstanbul Semt Haritası", style = MaterialTheme.typography.headlineSmall, color = InkNavy)
+                    Text("Şu an: ${currentDistrict.title} · ${VenueId.entries.size} mekân, 4 semt", style = MaterialTheme.typography.labelMedium, color = InkMuted)
                 }
                 IconButton(onClick = onClose, modifier = Modifier.testTag("close_map_sheet")) {
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = InkNavy)
                 }
             }
 
+            // Live Full-City Visual Overview Map
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = com.example.ui.theme.InkNavyDeep,
+                border = BorderStroke(1.5.dp, BrassGold.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val minX = -56f
+                    val maxX = 56f
+                    val minZ = -40f
+                    val maxZ = 34f
+                    val mx: (Float) -> Float = { x -> ((x - minX) / (maxX - minX)) * w }
+                    val mz: (Float) -> Float = { z -> ((z - minZ) / (maxZ - minZ)) * h }
+
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF285B6C))
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF5D5950), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(w, mz(-18.5f)))
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF4F5D51), androidx.compose.ui.geometry.Offset(0f, mz(-18.5f)), androidx.compose.ui.geometry.Size(mx(21f), mz(14.2f) - mz(-18.5f)))
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF425961), androidx.compose.ui.geometry.Offset(mx(-31f), mz(2.2f)), androidx.compose.ui.geometry.Size(mx(21f) - mx(-31f), mz(14.2f) - mz(2.2f)))
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF5A4945), androidx.compose.ui.geometry.Offset(mx(21f), mz(-18.5f)), androidx.compose.ui.geometry.Size(w - mx(21f), mz(14.2f) - mz(-18.5f)))
+                    // Roads & tram
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF1F242A), androidx.compose.ui.geometry.Offset(0f, mz(-4.5f)), androidx.compose.ui.geometry.Size(w, mz(0.8f) - mz(-4.5f)))
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF1F242A), androidx.compose.ui.geometry.Offset(mx(1.5f), 0f), androidx.compose.ui.geometry.Size(mx(6.5f) - mx(1.5f), mz(14.2f)))
+                    drawLine(androidx.compose.ui.graphics.Color(0xFFC44233), androidx.compose.ui.geometry.Offset(0f, mz(-21f)), androidx.compose.ui.geometry.Offset(w, mz(-21f)), strokeWidth = 3f)
+                    // Piers
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF8A6848), androidx.compose.ui.geometry.Offset(mx(-3.8f), mz(13.8f)), androidx.compose.ui.geometry.Size(mx(3.8f) - mx(-3.8f), mz(28f) - mz(13.8f)))
+                    drawRect(androidx.compose.ui.graphics.Color(0xFF8A6848), androidx.compose.ui.geometry.Offset(mx(-30f), mz(13.8f)), androidx.compose.ui.geometry.Size(mx(-22f) - mx(-30f), mz(26f) - mz(13.8f)))
+
+                    // GPS route
+                    gpsTarget?.let { target ->
+                        drawLine(
+                            androidx.compose.ui.graphics.Color(0xFFFAD34F),
+                            androidx.compose.ui.geometry.Offset(mx(playerX), mz(playerZ)),
+                            androidx.compose.ui.geometry.Offset(mx(target.x), mz(target.z)),
+                            strokeWidth = 4f
+                        )
+                    }
+
+                    // Venues
+                    for (v in VenueId.entries) {
+                        val c = parseHexColor(v.district.accentHex, BrassGold)
+                        drawCircle(androidx.compose.ui.graphics.Color(0xFF0E151E), 7f, androidx.compose.ui.geometry.Offset(mx(v.x), mz(v.z)))
+                        drawCircle(c, if (gpsTarget == v) 6f else 4.5f, androidx.compose.ui.geometry.Offset(mx(v.x), mz(v.z)))
+                    }
+                    // Moving vehicles
+                    for (veh in vehicles) {
+                        drawCircle(androidx.compose.ui.graphics.Color(0xFFFAD34F), 3f, androidx.compose.ui.geometry.Offset(mx(veh.x), mz(veh.z)))
+                    }
+                    // Online players
+                    for (p in onlinePlayers) {
+                        if (p.userId == selfUserId) continue
+                        drawCircle(androidx.compose.ui.graphics.Color(0xFF5CE1E6), 4.5f, androidx.compose.ui.geometry.Offset(mx(p.posX.toFloat()), mz(p.posZ.toFloat())))
+                    }
+                    // Self marker
+                    drawCircle(androidx.compose.ui.graphics.Color(0xFFFBF6EC), 7.5f, androidx.compose.ui.geometry.Offset(mx(playerX), mz(playerZ)))
+                    drawCircle(Terracotta, 5f, androidx.compose.ui.geometry.Offset(mx(playerX), mz(playerZ)))
+                }
+            }
+
+            // District filter chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    onClick = { selectedDistrict = null },
+                    shape = RoundedCornerShape(50),
+                    color = if (selectedDistrict == null) InkNavy else SurfaceWhite,
+                    border = BorderStroke(1.dp, if (selectedDistrict == null) BrassGold else ParchmentBorder),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text("Tümü", style = MaterialTheme.typography.labelMedium, color = if (selectedDistrict == null) ParchmentLight else InkNavy)
+                    }
+                }
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(com.example.data.model.IstanbulDistrict.entries) { dist ->
+                        val active = selectedDistrict == dist
+                        Surface(
+                            onClick = { selectedDistrict = dist },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) parseHexColor(dist.accentHex) else SurfaceWhite,
+                            border = BorderStroke(1.dp, if (active) BrassGold else ParchmentBorder),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(dist.shortTitle, style = MaterialTheme.typography.labelMedium, color = if (active) SurfaceWhite else InkNavy)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Venue Cards with GPS Rota & Taksiyle Git actions
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 160.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                columns = GridCells.Adaptive(minSize = 166.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                items(VenueId.entries) { venue ->
+                items(filteredVenues) { venue ->
                     val isHere = currentVenue == venue
+                    val isGps = gpsTarget == venue
                     Surface(
-                        onClick = { onFastTravel(venue) },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isHere) Terracotta.copy(alpha = 0.1f) else SurfaceWhite,
-                        border = BorderStroke(if (isHere) 2.dp else 1.dp, if (isHere) Terracotta else ParchmentBorder)
+                        color = if (isHere) Terracotta.copy(alpha = 0.09f) else SurfaceWhite,
+                        border = BorderStroke(
+                            if (isHere || isGps) 2.dp else 1.dp,
+                            when {
+                                isGps -> BrassGold
+                                isHere -> Terracotta
+                                else -> ParchmentBorder
+                            }
+                        )
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
-                                        .size(12.dp)
+                                        .size(10.dp)
                                         .clip(CircleShape)
-                                        .background(parseHexColor(venue.roofHex))
+                                        .background(parseHexColor(venue.district.accentHex))
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (venue.hasDesk) "Yazı Masalı" else "Mekân",
+                                    text = venue.district.shortTitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (venue.hasDesk) ModaSage else InkMuted
+                                    color = InkMuted
                                 )
                             }
-                            Text(venue.title, style = MaterialTheme.typography.titleLarge, color = InkNavy)
-                            Text(venue.subtitle, style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.DirectionsWalk, contentDescription = null, tint = Terracotta, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Hemen Git", style = MaterialTheme.typography.labelLarge, color = Terracotta)
+                            Text(venue.title, style = MaterialTheme.typography.titleMedium, color = InkNavy)
+                            Text(venue.subtitle, style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    onClick = { onSetGps(venue) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = InkNavy,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("GPS Rota", style = MaterialTheme.typography.labelSmall, color = BrassGold)
+                                    }
+                                }
+                                Surface(
+                                    onClick = { onFastTravel(venue) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Terracotta,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("Taksi", style = MaterialTheme.typography.labelSmall, color = SurfaceWhite)
+                                    }
+                                }
                             }
                         }
                     }

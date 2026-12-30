@@ -50,9 +50,54 @@ enum class PublisherMode(val label: String) {
     SIGNED_AUTHOR("İmzalı Yazarım")
 }
 
+enum class IstanbulDistrict(
+    val title: String,
+    val subtitle: String,
+    val shortTitle: String,
+    val accentHex: String,
+    val groundHex: String
+) {
+    MODA_BAHARIYE(
+        "Moda & Bahariye",
+        "Sanat, Kahve & Edebiyat Sokakları",
+        "Moda",
+        "#A84A35",
+        "#E5D8C0"
+    ),
+    KADIKOY_SAHIL(
+        "Kadıköy Sahil",
+        "Vapur İskelesi & Marmara Rıhtımı",
+        "Sahil",
+        "#2F6E7E",
+        "#DDD2BD"
+    ),
+    CAGALOGLU(
+        "Cağaloğlu",
+        "Tarihi Basın & Matbaa Meydanı",
+        "Cağaloğlu",
+        "#6E3B33",
+        "#CFC6B8"
+    ),
+    GALATA_KARAKOY(
+        "Galata & Karaköy",
+        "Kule, Sahaflar & Tramvay Hattı",
+        "Galata",
+        "#C99A4E",
+        "#D8D2C5"
+    )
+}
+
+fun districtAt(x: Float, z: Float): IstanbulDistrict = when {
+    z < -18.5f -> IstanbulDistrict.GALATA_KARAKOY
+    x >= 21f -> IstanbulDistrict.CAGALOGLU
+    z >= 2.2f && x >= -31f && x < 21f -> IstanbulDistrict.KADIKOY_SAHIL
+    else -> IstanbulDistrict.MODA_BAHARIYE
+}
+
 enum class VenueId(
     val title: String,
     val subtitle: String,
+    val district: IstanbulDistrict,
     val x: Float,
     val z: Float,
     val width: Float,
@@ -63,18 +108,25 @@ enum class VenueId(
     val qualityBonus: Int = 0,
     val hasDesk: Boolean = false
 ) {
-    STUDIO("Moda Stüdyom", "Ev & yazı masan", -18f, -12f, 8.5f, 7f, 7.2f, "#9F4D3A", "#F2E6D0", 8, true),
-    LIBRARY("Moda Halk Kütüphanesi", "+%25 yazı kalite bonusu", -4f, -14f, 11f, 8f, 8.4f, "#3A5A6B", "#ECE5D5", 25, true),
-    COFFEE("Bahariye Kahve Evi", "+%12 kalite & sıcak kahve", 11f, -12f, 9f, 7f, 5.8f, "#B96A42", "#F5E9D6", 12, true),
-    BOOKSTALL("Selin Hanım'ın Tezgâhı", "İmzalı satış & kitapçılık", -16f, 6f, 6.5f, 4.5f, 3.6f, "#2F6E7E", "#E9D9BA"),
-    PUBLISHERS("Türk Yayınevleri Merkezi", "Dosya gönderim & kurul", 24f, -11f, 10f, 8.5f, 10.5f, "#2A3E4C", "#DFD7C8"),
-    PRINT_PRESS("Cağaloğlu Matbaası", "ISBN, bandrol & baskı", 24f, 7f, 10f, 7.5f, 6.8f, "#6E3B33", "#D8C5B0"),
-    JEWELER("Lale Kuyumculuk", "Nişan & evlilik yüzükleri", 10f, 6f, 6.5f, 5.5f, 5.6f, "#C99A4E", "#F8F0DF"),
-    MARRIAGE_HALL("Kadıköy Nikâh Dairesi", "Resmî nikâh törenleri", -4f, 7f, 9f, 6.5f, 7.4f, "#D4C6AE", "#FAF5EC"),
-    PIER("Evlilik İskelesi", "Marmara'ya karşı teklif", 0f, 20f, 7.5f, 11f, 0.8f, "#8A6240", "#A67C52"),
-    GALLERY("Bahariye Sanat Galerisi", "İmza günü & lansman", -28f, -2f, 8f, 7f, 6.6f, "#4F6F61", "#EFEBE2"),
-    SIMIT("Sahil Simitçisi", "Sıcak simit & enerji", -10f, 14f, 3.2f, 2.4f, 2.8f, "#B33B2E", "#F3E4CE"),
-    AGENCY("Edebiyat Ajansı", "Yeni yazarlarla anlaş", 18f, 15f, 7.5f, 5.5f, 6.2f, "#435364", "#ECE3D3")
+    STUDIO("Moda Stüdyom", "Ev & yazı masan", IstanbulDistrict.MODA_BAHARIYE, -22f, -12f, 8.5f, 7f, 7.2f, "#9F4D3A", "#F2E6D0", 8, true),
+    LIBRARY("Moda Halk Kütüphanesi", "+%25 yazı kalite bonusu", IstanbulDistrict.MODA_BAHARIYE, -7f, -13f, 10.5f, 7.5f, 8.6f, "#3A5A6B", "#ECE5D5", 25, true),
+    COFFEE("Bahariye Kahve Evi", "+%12 kalite & sıcak kahve", IstanbulDistrict.MODA_BAHARIYE, 14f, -12f, 8.5f, 7f, 5.8f, "#B96A42", "#F5E9D6", 12, true),
+    BOOKSTALL("Selin Hanım'ın Tezgâhı", "İmzalı satış & kitapçılık", IstanbulDistrict.MODA_BAHARIYE, -19f, 6.8f, 6.5f, 4.5f, 3.6f, "#2F6E7E", "#E9D9BA"),
+    GALLERY("Bahariye Sanat Galerisi", "İmza günü & lansman", IstanbulDistrict.MODA_BAHARIYE, -39f, -11f, 8.5f, 7f, 6.8f, "#4F6F61", "#EFEBE2"),
+    MODA_PARK("Moda Çay Bahçesi", "Deniz manzaralı çay & enerji", IstanbulDistrict.MODA_BAHARIYE, -39f, 7f, 9f, 6f, 3.4f, "#567D5C", "#F0E6D2"),
+
+    PUBLISHERS("Türk Yayınevleri Merkezi", "Dosya gönderim & kurul", IstanbulDistrict.CAGALOGLU, 31f, -12f, 11f, 8.5f, 11.2f, "#2A3E4C", "#DFD7C8"),
+    PRINT_PRESS("Cağaloğlu Matbaası", "ISBN, bandrol & baskı", IstanbulDistrict.CAGALOGLU, 31f, 7.5f, 11f, 7.5f, 7.4f, "#6E3B33", "#D8C5B0"),
+    AGENCY("Edebiyat Ajansı", "Yeni yazarlarla anlaş", IstanbulDistrict.CAGALOGLU, 47f, 7.5f, 8.5f, 6f, 6.8f, "#435364", "#ECE3D3"),
+
+    JEWELER("Lale Kuyumculuk", "Nişan & evlilik yüzükleri", IstanbulDistrict.KADIKOY_SAHIL, 12f, 7.5f, 6.5f, 5.5f, 5.8f, "#C99A4E", "#F8F0DF"),
+    MARRIAGE_HALL("Kadıköy Nikâh Dairesi", "Resmî nikâh törenleri", IstanbulDistrict.KADIKOY_SAHIL, -6f, 7.5f, 9f, 6.5f, 7.8f, "#D4C6AE", "#FAF5EC"),
+    PIER("Evlilik İskelesi", "Marmara'ya karşı teklif", IstanbulDistrict.KADIKOY_SAHIL, 0f, 22f, 7.5f, 11f, 0.8f, "#8A6240", "#A67C52"),
+    FERRY_TERMINAL("Kadıköy Vapur İskelesi", "Boğaz turu & hızlı geçiş", IstanbulDistrict.KADIKOY_SAHIL, -26f, 20f, 8.5f, 10f, 4.4f, "#2F6E7E", "#EFE8DA"),
+    SIMIT("Sahil Simitçisi", "Sıcak simit & enerji", IstanbulDistrict.KADIKOY_SAHIL, -15f, 11.6f, 3.2f, 2.4f, 2.8f, "#B33B2E", "#F3E4CE"),
+
+    GALATA_TOWER("Galata Kültür Kulesi", "Panoramik ilham & itibar", IstanbulDistrict.GALATA_KARAKOY, -16f, -32f, 8.2f, 8.2f, 18.5f, "#5C6873", "#CFC3B0"),
+    SAHAF_CARSI("Aslıhan Sahaflar Çarşısı", "+%18 nadir kitap ilhamı", IstanbulDistrict.GALATA_KARAKOY, 26f, -31f, 11f, 7.5f, 7.2f, "#7C3E4F", "#ECE1CC", 18, true)
 }
 
 data class PublisherHouse(
@@ -379,3 +431,43 @@ data class GameToast(
     val text: String,
     val accentHex: String = "#1B2A38"
 )
+
+enum class VehicleKind {
+    TAXI, TRAM, VAN, FERRY
+}
+
+data class VehicleState(
+    val id: Int,
+    val kind: VehicleKind,
+    var x: Float,
+    var z: Float,
+    val minX: Float,
+    val maxX: Float,
+    val dir: Float,
+    val speed: Float,
+    val bodyHex: String
+)
+
+enum class TimeMood(
+    val label: String,
+    val displayHour: Int
+) {
+    MORNING("Sabah", 9),
+    GOLDEN("Altın Saat", 18),
+    NIGHT("Gece", 22);
+
+    fun next(): TimeMood {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
+fun reputationToStars(reputation: Int): Int = when {
+    reputation >= 160 -> 5
+    reputation >= 100 -> 4
+    reputation >= 55 -> 3
+    reputation >= 25 -> 2
+    reputation >= 10 -> 1
+    else -> 0
+}
+
