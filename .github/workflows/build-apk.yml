@@ -32,43 +32,13 @@ jobs:
             ln -s android-37.0 "$ANDROID_SDK/platforms/android-37"
           fi
 
-      - name: Check Firebase config
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          valid_json() {
-            python3 -m json.tool "$1" > /dev/null 2>&1
-          }
-
-          if [ -f app/google-services.json ] && valid_json app/google-services.json; then
-            echo "Found valid app/google-services.json"
-          elif [ -n "$GOOGLE_SERVICES_JSON" ] && printf '%s' "$GOOGLE_SERVICES_JSON" > /tmp/gs.json && valid_json /tmp/gs.json; then
-            echo "Writing validated app/google-services.json from GOOGLE_SERVICES_JSON secret"
-            cp /tmp/gs.json app/google-services.json
-          elif [ -f google-services.json ] && valid_json google-services.json; then
-            echo "Copying validated root google-services.json to app/google-services.json"
-            cp google-services.json app/google-services.json
-          elif [ -f INK_AND_DREAMS_Android_Project_Firebase_Ready.zip ] && unzip -p INK_AND_DREAMS_Android_Project_Firebase_Ready.zip Ink-Dreame-main/app/google-services.json > /tmp/gs_zip.json 2>/dev/null && valid_json /tmp/gs_zip.json; then
-            echo "Using validated app/google-services.json from INK_AND_DREAMS_Android_Project_Firebase_Ready.zip"
-            cp /tmp/gs_zip.json app/google-services.json
-          else
-            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-              echo "::error::GOOGLE_SERVICES_JSON secret geçerli JSON değil (yalnızca { ile başlayıp } ile biten metni yapıştırın)."
-            else
-              echo "::error::app/google-services.json eksik! GitHub Ayarlar > Sırlar ve değişkenler > Eylemler alanına GOOGLE_SERVICES_JSON secret'ı ekleyin."
-            fi
-            rm -f /tmp/gs.json /tmp/gs_zip.json
-            exit 1
-          fi
-          rm -f /tmp/gs.json /tmp/gs_zip.json
-
       - name: Cache CI debug keystore
         uses: actions/cache@v5
         with:
           path: debug.keystore
           key: ci-debug-keystore-v1
 
-      - name: Restore registered debug keystore
+      - name: Ensure debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -81,7 +51,7 @@ jobs:
           elif [ -f debug.keystore ]; then
             echo "Using cached debug.keystore"
           else
-            echo "Generating persistent CI debug.keystore (cached for future runs)"
+            echo "Generating CI debug.keystore (cached for future runs)"
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -alias androiddebugkey \
@@ -92,9 +62,6 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          SHA1=$(keytool -list -v -keystore debug.keystore -storepass android -keypass android | awk '/SHA1:/{print $2; exit}')
-          SHA256=$(keytool -list -v -keystore debug.keystore -storepass android -keypass android | awk '/SHA256:/{print $2; exit}')
-          echo "::notice::APK SHA-1: $SHA1 | SHA-256: $SHA256 (Google girisi icin bu SHA-1 Firebase Konsolu > Proje Ayarlari > Parmak Izi ekle alaninda kayitli olmalidir.)"
 
       - name: Install Gradle 9.3.1
         run: |

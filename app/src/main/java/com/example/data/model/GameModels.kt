@@ -1,10 +1,5 @@
 package com.example.data.model
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -223,12 +218,22 @@ val EYE_COLORS = listOf("#3B2D22", "#5D4631", "#3D6E6B", "#4B6D91")
 val OUTFIT_STYLES = listOf("Trençkot" to "TRENCH", "Kazak" to "SWEATER", "Blazer" to "BLAZER", "Ceket" to "JACKET")
 val OUTFIT_COLORS = listOf("#A84A35", "#2F6E7E", "#1B2A38", "#4F6F61", "#8A6D4F", "#7A4A5C")
 
-// --- Firestore-compatible Data Models ---
+// --- Local Game Data Models ---
 
-@Keep
-@IgnoreExtraProperties
+data class LocalAccountSummary(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val penName: String = "",
+    val backgroundLabel: String = "",
+    val money: Long = 0L,
+    val reputation: Int = 0,
+    val hasProfile: Boolean = false,
+    val isQuickGuest: Boolean = false
+)
+
 data class PlayerProfile(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val fullName: String = "",
     val penName: String = "",
@@ -253,14 +258,12 @@ data class PlayerProfile(
     val spouseUid: String = "",
     val weddingVenue: String = "",
     val lastSeenMs: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class Manuscript(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val title: String = "",
     val genre: String = "Roman",
@@ -285,8 +288,8 @@ data class Manuscript(
     val totalRevenue: Int = 0,
     val venueBonus: Int = 8,
     val coverHex: String = "#A84A35",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 ) {
     fun stageEnum(): PublishingStage =
         PublishingStage.entries.firstOrNull { it.name == stage } ?: PublishingStage.DRAFT
@@ -295,10 +298,8 @@ data class Manuscript(
         PublisherMode.entries.firstOrNull { it.name == publisherMode } ?: PublisherMode.TRADITIONAL
 }
 
-@Keep
-@IgnoreExtraProperties
 data class PlayerPresence(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val penName: String = "",
     val onlineActive: Boolean = true,
@@ -314,25 +315,21 @@ data class PlayerPresence(
     val outfitColor: String = "#2F6E7E",
     val glassesOn: Boolean = false,
     val spouseName: String = "",
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class ChatMessage(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val channelId: String = "moda_square",
     val senderId: String = "",
     val senderName: String = "",
     val text: String = "",
     val messageKind: String = "CHAT",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class SocialEvent(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val fromUid: String = "",
     val fromName: String = "",
     val toUid: String = "",
@@ -343,14 +340,12 @@ data class SocialEvent(
     val ringName: String = "",
     val venueName: String = "",
     val note: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class ShowcaseBook(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val title: String = "",
     val authorName: String = "",
@@ -363,8 +358,8 @@ data class ShowcaseBook(
     val copiesSold: Int = 0,
     val listedActive: Boolean = true,
     val coverHex: String = "#A84A35",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
 data class TextQualityReport(

@@ -252,7 +252,7 @@ fun SocialSheet(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        "Şu an Kadıköy–Moda'da başka çevrimiçi oyuncu yok. Google hesabıyla giren diğer oyuncular burada ve 3D dünyada görünecek.",
+                                        "Şu an Kadıköy–Moda'da başka yazar görünmüyor. Birazdan sokaktaki yazarlar burada ve 3D dünyada belirecek.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = InkMuted,
                                         modifier = Modifier.padding(18.dp)

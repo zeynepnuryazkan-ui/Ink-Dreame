@@ -1,0 +1,101 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface InkDreamsDao {
+    // --- Local Accounts & Session ---
+    @Query("SELECT activeUserId FROM active_session WHERE id = 1 LIMIT 1")
+    fun observeActiveUserId(): Flow<String?>
+
+    @Query("SELECT activeUserId FROM active_session WHERE id = 1 LIMIT 1")
+    suspend fun getActiveUserId(): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setActiveSession(session: ActiveSessionEntity)
+
+    @Query("SELECT * FROM local_accounts ORDER BY createdAtMs DESC")
+    fun observeAccounts(): Flow<List<LocalAccountEntity>>
+
+    @Query("SELECT * FROM local_accounts WHERE username = :username LIMIT 1")
+    suspend fun getAccountByUsername(username: String): LocalAccountEntity?
+
+    @Query("SELECT * FROM local_accounts WHERE userId = :userId LIMIT 1")
+    suspend fun getAccountById(userId: String): LocalAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccount(account: LocalAccountEntity)
+
+    @Query("DELETE FROM local_accounts WHERE userId = :userId")
+    suspend fun deleteAccount(userId: String)
+
+    // --- Profiles ---
+    @Query("SELECT * FROM player_profiles")
+    fun observeAllProfiles(): Flow<List<PlayerProfileEntity>>
+
+    @Query("SELECT * FROM player_profiles WHERE userId = :userId LIMIT 1")
+    fun observeProfile(userId: String): Flow<PlayerProfileEntity?>
+
+    @Query("SELECT * FROM player_profiles WHERE userId = :userId LIMIT 1")
+    suspend fun getProfile(userId: String): PlayerProfileEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProfile(profile: PlayerProfileEntity)
+
+    // --- Manuscripts ---
+    @Query("SELECT * FROM manuscripts WHERE userId = :userId ORDER BY updatedAtMs DESC")
+    fun observeManuscripts(userId: String): Flow<List<ManuscriptEntity>>
+
+    @Query("SELECT * FROM manuscripts WHERE id = :id LIMIT 1")
+    suspend fun getManuscript(id: String): ManuscriptEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertManuscript(manuscript: ManuscriptEntity)
+
+    // --- Presence ---
+    @Query("SELECT * FROM player_presences WHERE onlineActive = 1")
+    fun observeOnlinePresences(): Flow<List<PlayerPresenceEntity>>
+
+    @Query("SELECT COUNT(*) FROM player_presences")
+    suspend fun countPresences(): Int
+
+    @Query("SELECT * FROM player_presences WHERE userId = :userId LIMIT 1")
+    suspend fun getPresence(userId: String): PlayerPresenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPresence(presence: PlayerPresenceEntity)
+
+    // --- Chat ---
+    @Query("SELECT * FROM chat_messages WHERE channelId = :channelId ORDER BY createdAtMs ASC")
+    fun observeChatMessages(channelId: String = "moda_square"): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT COUNT(*) FROM chat_messages")
+    suspend fun countChatMessages(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChatMessage(msg: ChatMessageEntity)
+
+    // --- Social Events ---
+    @Query("SELECT * FROM social_events WHERE fromUid = :userId OR toUid = :userId ORDER BY updatedAtMs DESC")
+    fun observeSocialEvents(userId: String): Flow<List<SocialEventEntity>>
+
+    @Query("SELECT * FROM social_events WHERE id = :eventId LIMIT 1")
+    suspend fun getSocialEvent(eventId: String): SocialEventEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSocialEvent(event: SocialEventEntity)
+
+    // --- Showcase Books ---
+    @Query("SELECT * FROM showcase_books WHERE listedActive = 1 ORDER BY copiesSold DESC")
+    fun observeShowcaseBooks(): Flow<List<ShowcaseBookEntity>>
+
+    @Query("SELECT COUNT(*) FROM showcase_books")
+    suspend fun countShowcaseBooks(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertShowcaseBook(book: ShowcaseBookEntity)
+}

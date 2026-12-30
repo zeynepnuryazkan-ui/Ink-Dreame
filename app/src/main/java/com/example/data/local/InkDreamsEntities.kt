@@ -1,0 +1,368 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.example.data.model.ChatMessage
+import com.example.data.model.Manuscript
+import com.example.data.model.PlayerPresence
+import com.example.data.model.PlayerProfile
+import com.example.data.model.ShowcaseBook
+import com.example.data.model.SocialEvent
+
+@Entity(
+    tableName = "local_accounts",
+    indices = [Index(value = ["username"], unique = true)]
+)
+data class LocalAccountEntity(
+    @PrimaryKey val userId: String,
+    val username: String,
+    val displayName: String,
+    val passwordHash: String,
+    val salt: String,
+    val isQuickGuest: Boolean,
+    val createdAtMs: Long
+)
+
+@Entity(tableName = "active_session")
+data class ActiveSessionEntity(
+    @PrimaryKey val id: Int = 1,
+    val activeUserId: String?
+)
+
+@Entity(tableName = "player_profiles")
+data class PlayerProfileEntity(
+    @PrimaryKey val userId: String,
+    val fullName: String,
+    val penName: String,
+    val background: String,
+    val money: Long,
+    val energy: Int,
+    val inspiration: Int,
+    val reputation: Int,
+    val readers: Int,
+    val posX: Double,
+    val posZ: Double,
+    val facing: Double,
+    val skinTone: String,
+    val hairStyle: String,
+    val hairColor: String,
+    val eyeColor: String,
+    val outfitStyle: String,
+    val outfitColor: String,
+    val glassesOn: Boolean,
+    val ownedRing: String,
+    val spouseName: String,
+    val spouseUid: String,
+    val weddingVenue: String,
+    val lastSeenMs: Long,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+) {
+    fun toModel(): PlayerProfile = PlayerProfile(
+        id = userId,
+        userId = userId,
+        fullName = fullName,
+        penName = penName,
+        background = background,
+        money = money,
+        energy = energy,
+        inspiration = inspiration,
+        reputation = reputation,
+        readers = readers,
+        posX = posX,
+        posZ = posZ,
+        facing = facing,
+        skinTone = skinTone,
+        hairStyle = hairStyle,
+        hairColor = hairColor,
+        eyeColor = eyeColor,
+        outfitStyle = outfitStyle,
+        outfitColor = outfitColor,
+        glassesOn = glassesOn,
+        ownedRing = ownedRing,
+        spouseName = spouseName,
+        spouseUid = spouseUid,
+        weddingVenue = weddingVenue,
+        lastSeenMs = lastSeenMs,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs
+    )
+}
+
+fun PlayerProfile.toEntity(now: Long = System.currentTimeMillis()): PlayerProfileEntity = PlayerProfileEntity(
+    userId = userId,
+    fullName = fullName,
+    penName = penName,
+    background = background,
+    money = money,
+    energy = energy,
+    inspiration = inspiration,
+    reputation = reputation,
+    readers = readers,
+    posX = posX,
+    posZ = posZ,
+    facing = facing,
+    skinTone = skinTone,
+    hairStyle = hairStyle,
+    hairColor = hairColor,
+    eyeColor = eyeColor,
+    outfitStyle = outfitStyle,
+    outfitColor = outfitColor,
+    glassesOn = glassesOn,
+    ownedRing = ownedRing,
+    spouseName = spouseName,
+    spouseUid = spouseUid,
+    weddingVenue = weddingVenue,
+    lastSeenMs = if (lastSeenMs > 0L) lastSeenMs else now,
+    createdAtMs = if (createdAtMs > 0L) createdAtMs else now,
+    updatedAtMs = now
+)
+
+@Entity(
+    tableName = "manuscripts",
+    indices = [Index(value = ["userId"])]
+)
+data class ManuscriptEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val title: String,
+    val genre: String,
+    val synopsis: String,
+    val chapterText: String,
+    val wordCount: Int,
+    val quality: Int,
+    val stage: String,
+    val stageProgress: Int,
+    val publisherMode: String,
+    val publisherName: String,
+    val authorName: String,
+    val royaltyRate: Int,
+    val advanceAmount: Int,
+    val paperType: String,
+    val bindingType: String,
+    val printRun: Int,
+    val unitPrice: Int,
+    val isbn: String,
+    val bandrolCode: String,
+    val copiesSold: Int,
+    val totalRevenue: Int,
+    val venueBonus: Int,
+    val coverHex: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+) {
+    fun toModel(): Manuscript = Manuscript(
+        id = id,
+        userId = userId,
+        title = title,
+        genre = genre,
+        synopsis = synopsis,
+        chapterText = chapterText,
+        wordCount = wordCount,
+        quality = quality,
+        stage = stage,
+        stageProgress = stageProgress,
+        publisherMode = publisherMode,
+        publisherName = publisherName,
+        authorName = authorName,
+        royaltyRate = royaltyRate,
+        advanceAmount = advanceAmount,
+        paperType = paperType,
+        bindingType = bindingType,
+        printRun = printRun,
+        unitPrice = unitPrice,
+        isbn = isbn,
+        bandrolCode = bandrolCode,
+        copiesSold = copiesSold,
+        totalRevenue = totalRevenue,
+        venueBonus = venueBonus,
+        coverHex = coverHex,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs
+    )
+}
+
+fun Manuscript.toEntity(docId: String, uid: String, now: Long = System.currentTimeMillis()): ManuscriptEntity =
+    ManuscriptEntity(
+        id = docId,
+        userId = uid,
+        title = title.trim().take(120).ifBlank { "İsimsiz Taslak" },
+        genre = genre.take(40).ifBlank { "Roman" },
+        synopsis = synopsis.take(1500),
+        chapterText = chapterText.take(25000),
+        wordCount = wordCount.coerceIn(0, 500_000),
+        quality = quality.coerceIn(0, 100),
+        stage = stage,
+        stageProgress = stageProgress.coerceIn(0, 100),
+        publisherMode = publisherMode,
+        publisherName = publisherName.take(80),
+        authorName = authorName.take(60).ifBlank { "Yazar" },
+        royaltyRate = royaltyRate.coerceIn(0, 100),
+        advanceAmount = advanceAmount.coerceAtLeast(0),
+        paperType = paperType.take(40),
+        bindingType = bindingType.take(40),
+        printRun = printRun.coerceIn(0, 500_000),
+        unitPrice = unitPrice.coerceIn(0, 10_000),
+        isbn = isbn.take(40),
+        bandrolCode = bandrolCode.take(40),
+        copiesSold = copiesSold.coerceAtLeast(0),
+        totalRevenue = totalRevenue.coerceAtLeast(0),
+        venueBonus = venueBonus.coerceIn(0, 50),
+        coverHex = coverHex.take(12),
+        createdAtMs = if (createdAtMs > 0L) createdAtMs else now,
+        updatedAtMs = now
+    )
+
+@Entity(tableName = "player_presences")
+data class PlayerPresenceEntity(
+    @PrimaryKey val userId: String,
+    val penName: String,
+    val onlineActive: Boolean,
+    val posX: Double,
+    val posZ: Double,
+    val facing: Double,
+    val venueName: String,
+    val seatedTyping: Boolean,
+    val skinTone: String,
+    val hairStyle: String,
+    val hairColor: String,
+    val outfitStyle: String,
+    val outfitColor: String,
+    val glassesOn: Boolean,
+    val spouseName: String,
+    val updatedAtMs: Long
+) {
+    fun toModel(): PlayerPresence = PlayerPresence(
+        id = userId,
+        userId = userId,
+        penName = penName,
+        onlineActive = onlineActive,
+        posX = posX,
+        posZ = posZ,
+        facing = facing,
+        venueName = venueName,
+        seatedTyping = seatedTyping,
+        skinTone = skinTone,
+        hairStyle = hairStyle,
+        hairColor = hairColor,
+        outfitStyle = outfitStyle,
+        outfitColor = outfitColor,
+        glassesOn = glassesOn,
+        spouseName = spouseName,
+        updatedAtMs = updatedAtMs
+    )
+}
+
+fun PlayerPresence.toEntity(now: Long = System.currentTimeMillis()): PlayerPresenceEntity =
+    PlayerPresenceEntity(
+        userId = userId,
+        penName = penName.trim().take(50).ifBlank { "Yazar" },
+        onlineActive = onlineActive,
+        posX = posX.coerceIn(-100.0, 100.0),
+        posZ = posZ.coerceIn(-100.0, 100.0),
+        facing = facing,
+        venueName = venueName.take(60),
+        seatedTyping = seatedTyping,
+        skinTone = skinTone.take(20),
+        hairStyle = hairStyle.take(30),
+        hairColor = hairColor.take(20),
+        outfitStyle = outfitStyle.take(30),
+        outfitColor = outfitColor.take(20),
+        glassesOn = glassesOn,
+        spouseName = spouseName.take(50),
+        updatedAtMs = now
+    )
+
+@Entity(tableName = "chat_messages")
+data class ChatMessageEntity(
+    @PrimaryKey val id: String,
+    val channelId: String,
+    val senderId: String,
+    val senderName: String,
+    val text: String,
+    val messageKind: String,
+    val createdAtMs: Long
+) {
+    fun toModel(): ChatMessage = ChatMessage(
+        id = id,
+        channelId = channelId,
+        senderId = senderId,
+        senderName = senderName,
+        text = text,
+        messageKind = messageKind,
+        createdAtMs = createdAtMs
+    )
+}
+
+@Entity(
+    tableName = "social_events",
+    indices = [Index(value = ["fromUid"]), Index(value = ["toUid"])]
+)
+data class SocialEventEntity(
+    @PrimaryKey val id: String,
+    val fromUid: String,
+    val fromName: String,
+    val toUid: String,
+    val toName: String,
+    val eventType: String,
+    val status: String,
+    val ringName: String,
+    val venueName: String,
+    val note: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+) {
+    fun toModel(): SocialEvent = SocialEvent(
+        id = id,
+        fromUid = fromUid,
+        fromName = fromName,
+        toUid = toUid,
+        toName = toName,
+        participantUids = listOf(fromUid, toUid),
+        eventType = eventType,
+        status = status,
+        ringName = ringName,
+        venueName = venueName,
+        note = note,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs
+    )
+}
+
+@Entity(tableName = "showcase_books")
+data class ShowcaseBookEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val title: String,
+    val authorName: String,
+    val publisherName: String,
+    val genre: String,
+    val synopsis: String,
+    val isbn: String,
+    val quality: Int,
+    val unitPrice: Int,
+    val copiesSold: Int,
+    val listedActive: Boolean,
+    val coverHex: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+) {
+    fun toModel(): ShowcaseBook = ShowcaseBook(
+        id = id,
+        userId = userId,
+        title = title,
+        authorName = authorName,
+        publisherName = publisherName,
+        genre = genre,
+        synopsis = synopsis,
+        isbn = isbn,
+        quality = quality,
+        unitPrice = unitPrice,
+        copiesSold = copiesSold,
+        listedActive = listedActive,
+        coverHex = coverHex,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs
+    )
+}

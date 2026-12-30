@@ -19,27 +19,21 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.AuthScreen
-import com.example.auth.signOutUser
-import com.example.data.firebase.InkDreamsRepository
+import com.example.data.local.LocalInkDreamsRepository
 import com.example.ui.GameViewModel
 import com.example.ui.GameWorldScreen
 import com.example.ui.ProfileUiState
@@ -49,10 +43,7 @@ import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkNavy
 import com.example.ui.theme.ParchmentLight
 import com.example.ui.theme.Terracotta
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,27 +59,32 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun InkDreamsAppRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember(context) { LocalInkDreamsRepository(context.applicationContext) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
+    val activeUserId by repository.observeActiveUserId()
+        .collectAsStateWithLifecycle(initialValue = null)
+    val savedAccounts by repository.observeSavedAccounts()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val user = currentUser
-    if (user == null) {
+    val uid = activeUserId
+    if (uid.isNullOrBlank()) {
         AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            repository = repository,
+            savedAccounts = savedAccounts,
+            onAuthSuccess = { }
         )
     } else {
-        key(user.uid) {
+        val displayName = savedAccounts.firstOrNull { it.userId == uid }?.displayName.orEmpty()
+        key(uid) {
             AuthenticatedGameHost(
-                currentUserId = user.uid,
-                displayName = user.displayName.orEmpty(),
-                onSignedOut = { currentUser = null }
+                repository = repository,
+                currentUserId = uid,
+                displayName = displayName,
+                onSignOut = {
+                    scope.launch { repository.signOut() }
+                }
             )
         }
     }
@@ -96,25 +92,17 @@ private fun InkDreamsAppRoot() {
 
 @Composable
 private fun AuthenticatedGameHost(
+    repository: LocalInkDreamsRepository,
     currentUserId: String,
     displayName: String,
-    onSignedOut: () -> Unit
+    onSignOut: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
     val gameViewModel: GameViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 GameViewModel(
-                    repository = InkDreamsRepository(db),
+                    repository = repository,
                     currentUserId = currentUserId
                 )
             }
@@ -163,9 +151,7 @@ private fun AuthenticatedGameHost(
             GameWorldScreen(
                 viewModel = gameViewModel,
                 profile = state.profile,
-                onSignOut = {
-                    signOutUser(credentialManager, scope, onComplete = onSignedOut)
-                }
+                onSignOut = onSignOut
             )
         }
 
@@ -182,7 +168,7 @@ private fun AuthenticatedGameHost(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Bağlantı Sorunu",
+                        text = "Kayıt Sorunu",
                         style = MaterialTheme.typography.headlineSmall,
                         color = InkNavy
                     )
@@ -193,12 +179,10 @@ private fun AuthenticatedGameHost(
                         textAlign = TextAlign.Center
                     )
                     Button(
-                        onClick = {
-                            signOutUser(credentialManager, scope, onComplete = onSignedOut)
-                        },
+                        onClick = onSignOut,
                         colors = ButtonDefaults.buttonColors(containerColor = Terracotta)
                     ) {
-                        Text("Çıkış Yap ve Yeniden Dene")
+                        Text("Giriş Ekranına Dön")
                     }
                 }
             }

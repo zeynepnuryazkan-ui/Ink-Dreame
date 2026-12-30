@@ -3,7 +3,7 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.firebase.InkDreamsRepository
+import com.example.data.local.LocalInkDreamsRepository
 import com.example.data.model.ChatMessage
 import com.example.data.model.GameToast
 import com.example.data.model.IstanbulDistrict
@@ -25,7 +25,6 @@ import com.example.data.model.VehicleKind
 import com.example.data.model.VehicleState
 import com.example.data.model.VenueId
 import com.example.data.model.districtAt
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +54,7 @@ enum class ActivePanel {
 }
 
 class GameViewModel(
-    private val repository: InkDreamsRepository,
+    private val repository: LocalInkDreamsRepository,
     val currentUserId: String
 ) : ViewModel() {
 
@@ -65,55 +64,48 @@ class GameViewModel(
             else ProfileUiState.Ready(profile)
         }
         .catch { error ->
-            val fsError = unwrapFirestoreError(error)
-            if (fsError == null && error is CancellationException) throw error
-            val root = fsError ?: error
-            Log.w(TAG, "Profile flow error", root)
-            emit(ProfileUiState.Error(root.message ?: "Profil yüklenemedi."))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Profile flow error", error)
+            emit(ProfileUiState.Error(error.message ?: "Profil yüklenemedi."))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ProfileUiState.Loading)
 
     val manuscripts: StateFlow<List<Manuscript>> = repository.observeManuscripts(currentUserId)
         .catch { error ->
-            val fsError = unwrapFirestoreError(error)
-            if (fsError == null && error is CancellationException) throw error
-            Log.w(TAG, "Manuscripts flow error", fsError ?: error)
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Manuscripts flow error", error)
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val onlinePlayers: StateFlow<List<PlayerPresence>> = repository.observeOnlinePresence(currentUserId)
+    val onlinePlayers: StateFlow<List<PlayerPresence>> = repository.observeOnlinePresence()
         .catch { error ->
-            val fsError = unwrapFirestoreError(error)
-            if (fsError == null && error is CancellationException) throw error
-            Log.w(TAG, "Presence flow error", fsError ?: error)
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Presence flow error", error)
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val chatMessages: StateFlow<List<ChatMessage>> = repository.observeChatMessages(currentUserId)
+    val chatMessages: StateFlow<List<ChatMessage>> = repository.observeChatMessages()
         .catch { error ->
-            val fsError = unwrapFirestoreError(error)
-            if (fsError == null && error is CancellationException) throw error
-            Log.w(TAG, "Chat flow error", fsError ?: error)
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Chat flow error", error)
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val socialEvents: StateFlow<List<SocialEvent>> = repository.observeSocialEvents(currentUserId)
         .catch { error ->
-            val fsError = unwrapFirestoreError(error)
-            if (fsError == null && error is CancellationException) throw error
-            Log.w(TAG, "Social flow error", fsError ?: error)
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Social flow error", error)
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val showcaseBooks: StateFlow<List<ShowcaseBook>> = repository.observeShowcaseBooks(currentUserId)
+    val showcaseBooks: StateFlow<List<ShowcaseBook>> = repository.observeShowcaseBooks()
         .catch { error ->
-            val fsError = unwrapFirestoreError(error)
-            if (fsError == null && error is CancellationException) throw error
-            Log.w(TAG, "Showcase flow error", fsError ?: error)
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Showcase flow error", error)
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -223,6 +215,7 @@ class GameViewModel(
     private var typingDecay = 0f
 
     init {
+        viewModelScope.launch { repository.ensureWorldSeeded() }
         startWorldLoop()
         observeInitialProfileLoad()
     }
@@ -289,6 +282,7 @@ class GameViewModel(
             }
             val energyGain = (clampedMin * 3).toInt().coerceAtMost(100 - profile.energy)
             repository.updateProfileFields(
+                currentUserId,
                 mapOf(
                     "money" to (profile.money + totalEarned),
                     "energy" to (profile.energy + energyGain).coerceAtMost(100),
@@ -450,6 +444,7 @@ class GameViewModel(
                         )
                     )
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "money" to (profile.money + earned),
                             "readers" to (profile.readers + sold)
@@ -618,6 +613,7 @@ class GameViewModel(
                 if (profile.money >= 35L) {
                     viewModelScope.launch {
                         repository.updateProfileFields(
+                            currentUserId,
                             mapOf(
                                 "money" to (profile.money - 35L),
                                 "energy" to (profile.energy + 30).coerceAtMost(100),
@@ -631,6 +627,7 @@ class GameViewModel(
             VenueId.MODA_PARK -> {
                 viewModelScope.launch {
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "energy" to (profile.energy + 28).coerceAtMost(100),
                             "inspiration" to (profile.inspiration + 18).coerceAtMost(100)
@@ -642,6 +639,7 @@ class GameViewModel(
             VenueId.FERRY_TERMINAL -> {
                 viewModelScope.launch {
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "inspiration" to (profile.inspiration + 20).coerceAtMost(100),
                             "energy" to (profile.energy + 12).coerceAtMost(100)
@@ -654,6 +652,7 @@ class GameViewModel(
             VenueId.GALATA_TOWER -> {
                 viewModelScope.launch {
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "reputation" to (profile.reputation + 16),
                             "inspiration" to (profile.inspiration + 28).coerceAtMost(100)
@@ -668,6 +667,7 @@ class GameViewModel(
                     val repGain = if (hasPublished) 18 else 6
                     val inspGain = 22
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "reputation" to (profile.reputation + repGain),
                             "inspiration" to (profile.inspiration + inspGain).coerceAtMost(100)
@@ -788,6 +788,7 @@ class GameViewModel(
                 )
             ).onSuccess {
                 repository.updateProfileFields(
+                    currentUserId,
                     mapOf("money" to (profile.money + house.advanceBase / 2))
                 )
                 showToast("“${ms.title}” ${house.name} kuruluna gönderildi!", "#4F6F61")
@@ -814,7 +815,7 @@ class GameViewModel(
         val isbn = "978-625-${Random.nextInt(100, 999)}-${Random.nextInt(10, 99)}-${Random.nextInt(0, 9)}"
         val bandrol = "TR-${Random.nextInt(100000, 999999)}"
         viewModelScope.launch {
-            repository.updateProfileFields(mapOf("money" to (profile.money - totalCost)))
+            repository.updateProfileFields(currentUserId, mapOf("money" to (profile.money - totalCost)))
             repository.updateManuscript(
                 ms.id,
                 mapOf(
@@ -855,9 +856,11 @@ class GameViewModel(
                     val publishedCopy = ms.copy(stage = next.name, isbn = isbn, bandrolCode = bandrol)
                     repository.publishToShowcase(publishedCopy)
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf("reputation" to (profile.reputation + 25))
                     )
                     repository.sendChatMessage(
+                        currentUserId,
                         profile.penName,
                         "Yeni kitabım “${ms.title}” vitrine çıktı! ISBN: $isbn",
                         "LAUNCH"
@@ -877,7 +880,7 @@ class GameViewModel(
             return
         }
         viewModelScope.launch {
-            repository.updateProfileFields(mapOf("money" to (profile.money - author.signingCost)))
+            repository.updateProfileFields(currentUserId, mapOf("money" to (profile.money - author.signingCost)))
             repository.createManuscript(
                 Manuscript(
                     userId = currentUserId,
@@ -906,6 +909,7 @@ class GameViewModel(
         if (profile.money < ring.price) return
         viewModelScope.launch {
             repository.updateProfileFields(
+                currentUserId,
                 mapOf(
                     "money" to (profile.money - ring.price),
                     "ownedRing" to ring.name
@@ -920,7 +924,7 @@ class GameViewModel(
     fun sendChat(text: String) {
         val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
         viewModelScope.launch {
-            repository.sendChatMessage(profile.penName, text, "CHAT")
+            repository.sendChatMessage(currentUserId, profile.penName, text, "CHAT")
                 .onFailure { showToast(it.localizedMessage ?: "Mesaj gönderilemedi.", "#A84A35") }
         }
     }
@@ -929,6 +933,7 @@ class GameViewModel(
         val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
         viewModelScope.launch {
             repository.createSocialEvent(
+                fromUid = currentUserId,
                 fromName = profile.penName,
                 toUid = target.userId,
                 toName = target.penName,
@@ -942,8 +947,9 @@ class GameViewModel(
         val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
         if (profile.money < 90L) return
         viewModelScope.launch {
-            repository.updateProfileFields(mapOf("money" to (profile.money - 90L)))
+            repository.updateProfileFields(currentUserId, mapOf("money" to (profile.money - 90L)))
             repository.createSocialEvent(
+                fromUid = currentUserId,
                 fromName = profile.penName,
                 toUid = target.userId,
                 toName = target.penName,
@@ -951,6 +957,7 @@ class GameViewModel(
                 note = "Bahariye Kahve Evi'nden sıcacık bir filtre kahve!"
             )
             repository.sendChatMessage(
+                currentUserId,
                 profile.penName,
                 "${target.penName} adlı yazara kahve ısmarladı ☕",
                 "COFFEE"
@@ -963,6 +970,7 @@ class GameViewModel(
         val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
         viewModelScope.launch {
             repository.createSocialEvent(
+                fromUid = currentUserId,
                 fromName = profile.penName,
                 toUid = target.userId,
                 toName = target.penName,
@@ -972,6 +980,7 @@ class GameViewModel(
                 note = note
             ).onSuccess {
                 repository.sendChatMessage(
+                    currentUserId,
                     profile.penName,
                     "$venueName önünde ${target.penName} adlı yazara evlilik teklifinde bulundu 💍",
                     "PROPOSAL"
@@ -987,6 +996,7 @@ class GameViewModel(
             repository.respondToSocialEvent(ev.id, accept).onSuccess {
                 if (accept && ev.eventType == "MARRIAGE_PROPOSAL") {
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "spouseName" to ev.fromName,
                             "spouseUid" to ev.fromUid,
@@ -994,6 +1004,7 @@ class GameViewModel(
                         )
                     )
                     repository.sendChatMessage(
+                        currentUserId,
                         profile.penName,
                         "${ev.fromName} ile ${ev.venueName} töreninde evlendik! 💐",
                         "WEDDING"
@@ -1001,6 +1012,7 @@ class GameViewModel(
                     showToast("Tebrikler! ${ev.fromName} ile evlendin! ♥", "#B55D6D")
                 } else if (accept && ev.eventType == "COFFEE_GIFT") {
                     repository.updateProfileFields(
+                        currentUserId,
                         mapOf(
                             "energy" to (profile.energy + 20).coerceAtMost(100),
                             "inspiration" to (profile.inspiration + 15).coerceAtMost(100)
@@ -1039,11 +1051,6 @@ class GameViewModel(
             if (_toast.value?.id == toastObj.id) _toast.value = null
         }
     }
-
-    private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
-        generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
 
     private companion object {
         const val TAG = "GameViewModel"
