@@ -22,11 +22,25 @@ jobs:
         run: |
           ANDROID_SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$ANDROID_SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK" >> "$GITHUB_ENV"
           SDKMANAGER="$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" || "$SDKMANAGER" "platforms;android-37.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "build-tools;36.0.0" || \
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" || \
+            "$SDKMANAGER" "platforms;android-37.0"
           if [ -d "$ANDROID_SDK/platforms/android-37.0" ] && [ ! -e "$ANDROID_SDK/platforms/android-37" ]; then
             ln -s android-37.0 "$ANDROID_SDK/platforms/android-37"
+          fi
+
+      - name: Check Firebase config
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Found app/google-services.json"
+          elif [ -f google-services.json ]; then
+            echo "Copying root google-services.json to app/google-services.json"
+            cp google-services.json app/google-services.json
+          else
+            echo "::warning::app/google-services.json is missing in this repository. Build may fail on R.string.default_web_client_id."
           fi
 
       - name: Create CI debug keystore if missing
@@ -50,7 +64,21 @@ jobs:
           echo "/tmp/gradle-9.3.1/bin" >> "$GITHUB_PATH"
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle :app:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            2>&1 | tee /tmp/gradle.log; then
+            echo "=== ERROR SUMMARY ==="
+            grep -E "FAILURE:|What went wrong:|^\* |> |^e: |ERROR:|Caused by:|OutOfMemoryError" /tmp/gradle.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            echo "=== END ERROR SUMMARY ==="
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6
