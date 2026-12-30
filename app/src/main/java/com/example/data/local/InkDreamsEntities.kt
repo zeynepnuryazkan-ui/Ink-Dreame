@@ -6,13 +6,23 @@ import androidx.room.PrimaryKey
 import com.example.data.model.ChatMessage
 import com.example.data.model.FurnitureKind
 import com.example.data.model.HomeFloorStyle
+import com.example.data.model.HomeWallSegment
 import com.example.data.model.HomeWallStyle
+import com.example.data.model.InventoryCategory
+import com.example.data.model.InventoryItem
 import com.example.data.model.Manuscript
 import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
+import com.example.data.model.RoutineActivity
 import com.example.data.model.ShowcaseBook
+import com.example.data.model.SimAspiration
+import com.example.data.model.SimCareer
+import com.example.data.model.SimNpcState
+import com.example.data.model.SimRole
 import com.example.data.model.SocialEvent
+import com.example.data.model.WallKind
+import com.example.data.model.WallOrientation
 
 @Entity(
     tableName = "local_accounts",
@@ -40,7 +50,14 @@ data class PlayerProfileEntity(
     val fullName: String,
     val penName: String,
     val background: String,
+    val aspiration: String,
+    val personalityTraits: String,
+    val careerId: String,
+    val careerLevel: Int,
+    val workProgress: Int,
+    val isWorking: Boolean,
     val money: Long,
+    val hunger: Int,
     val energy: Int,
     val inspiration: Int,
     val hygiene: Int,
@@ -51,6 +68,10 @@ data class PlayerProfileEntity(
     val posX: Double,
     val posZ: Double,
     val facing: Double,
+    val bodyHeight: Float,
+    val bodyBuild: Float,
+    val shoulderWidth: Float,
+    val faceRoundness: Float,
     val skinTone: String,
     val hairStyle: String,
     val hairColor: String,
@@ -62,6 +83,8 @@ data class PlayerProfileEntity(
     val spouseName: String,
     val spouseUid: String,
     val weddingVenue: String,
+    val childName: String,
+    val childAgeStage: String,
     val homeFloorStyle: String,
     val homeWallStyle: String,
     val homeTier: Int,
@@ -75,7 +98,14 @@ data class PlayerProfileEntity(
         fullName = fullName,
         penName = penName,
         background = background,
+        aspiration = aspiration,
+        personalityTraits = personalityTraits,
+        careerId = careerId,
+        careerLevel = careerLevel,
+        workProgress = workProgress,
+        isWorking = isWorking,
         money = money,
+        hunger = hunger,
         energy = energy,
         inspiration = inspiration,
         hygiene = hygiene,
@@ -86,6 +116,10 @@ data class PlayerProfileEntity(
         posX = posX,
         posZ = posZ,
         facing = facing,
+        bodyHeight = bodyHeight,
+        bodyBuild = bodyBuild,
+        shoulderWidth = shoulderWidth,
+        faceRoundness = faceRoundness,
         skinTone = skinTone,
         hairStyle = hairStyle,
         hairColor = hairColor,
@@ -97,6 +131,8 @@ data class PlayerProfileEntity(
         spouseName = spouseName,
         spouseUid = spouseUid,
         weddingVenue = weddingVenue,
+        childName = childName,
+        childAgeStage = childAgeStage,
         homeFloorStyle = homeFloorStyle,
         homeWallStyle = homeWallStyle,
         homeTier = homeTier,
@@ -111,17 +147,28 @@ fun PlayerProfile.toEntity(now: Long = System.currentTimeMillis()): PlayerProfil
     fullName = fullName,
     penName = penName,
     background = background,
+    aspiration = aspiration.ifBlank { SimAspiration.BESTSELLER.name },
+    personalityTraits = personalityTraits,
+    careerId = careerId.ifBlank { SimCareer.WRITER.name },
+    careerLevel = careerLevel.coerceIn(1, 5),
+    workProgress = workProgress.coerceIn(0, 100),
+    isWorking = isWorking,
     money = money,
-    energy = energy,
-    inspiration = inspiration,
-    hygiene = hygiene,
-    funNeed = funNeed,
-    socialNeed = socialNeed,
+    hunger = hunger.coerceIn(0, 100),
+    energy = energy.coerceIn(0, 100),
+    inspiration = inspiration.coerceIn(0, 100),
+    hygiene = hygiene.coerceIn(0, 100),
+    funNeed = funNeed.coerceIn(0, 100),
+    socialNeed = socialNeed.coerceIn(0, 100),
     reputation = reputation,
     readers = readers,
     posX = posX,
     posZ = posZ,
     facing = facing,
+    bodyHeight = bodyHeight.coerceIn(0.88f, 1.15f),
+    bodyBuild = bodyBuild.coerceIn(0.80f, 1.28f),
+    shoulderWidth = shoulderWidth.coerceIn(0.85f, 1.25f),
+    faceRoundness = faceRoundness.coerceIn(0.85f, 1.20f),
     skinTone = skinTone,
     hairStyle = hairStyle,
     hairColor = hairColor,
@@ -133,12 +180,47 @@ fun PlayerProfile.toEntity(now: Long = System.currentTimeMillis()): PlayerProfil
     spouseName = spouseName,
     spouseUid = spouseUid,
     weddingVenue = weddingVenue,
+    childName = childName,
+    childAgeStage = childAgeStage,
     homeFloorStyle = homeFloorStyle.ifBlank { HomeFloorStyle.OAK_PARQUET.name },
     homeWallStyle = homeWallStyle.ifBlank { HomeWallStyle.WARM_PLASTER.name },
     homeTier = homeTier.coerceIn(1, 3),
     lastSeenMs = if (lastSeenMs > 0L) lastSeenMs else now,
     createdAtMs = if (createdAtMs > 0L) createdAtMs else now,
     updatedAtMs = now
+)
+
+@Entity(
+    tableName = "home_walls",
+    indices = [Index(value = ["userId"])]
+)
+data class HomeWallEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val gridX: Int,
+    val gridZ: Int,
+    val orientation: String,
+    val wallKind: String,
+    val createdAtMs: Long
+) {
+    fun toModel(): HomeWallSegment = HomeWallSegment(
+        id = id,
+        userId = userId,
+        gridX = gridX,
+        gridZ = gridZ,
+        orientation = WallOrientation.entries.firstOrNull { it.name == orientation } ?: WallOrientation.NORTH,
+        kind = WallKind.entries.firstOrNull { it.name == wallKind } ?: WallKind.SOLID
+    )
+}
+
+fun HomeWallSegment.toEntity(now: Long = System.currentTimeMillis()): HomeWallEntity = HomeWallEntity(
+    id = id,
+    userId = userId,
+    gridX = gridX,
+    gridZ = gridZ,
+    orientation = orientation.name,
+    wallKind = kind.name,
+    createdAtMs = now
 )
 
 @Entity(
@@ -171,6 +253,117 @@ fun PlacedFurniture.toEntity(now: Long = System.currentTimeMillis()): HomeFurnit
     gridX = gridX,
     gridZ = gridZ,
     rotationQuarter = rotationQuarter % 4,
+    createdAtMs = now
+)
+
+@Entity(
+    tableName = "sim_relationships",
+    indices = [Index(value = ["userId"])]
+)
+data class SimRelationshipEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val npcId: String,
+    val name: String,
+    val traitLabel: String,
+    val role: String,
+    val friendship: Int,
+    val romance: Int,
+    val routine: String,
+    val posX: Float,
+    val posZ: Float,
+    val facing: Float,
+    val skinTone: String,
+    val hairStyle: String,
+    val hairColor: String,
+    val outfitStyle: String,
+    val outfitColor: String,
+    val bodyBuild: Float,
+    val bodyHeight: Float,
+    val isChild: Boolean,
+    val updatedAtMs: Long
+) {
+    fun toModel(): SimNpcState = SimNpcState(
+        id = id,
+        userId = userId,
+        npcId = npcId,
+        name = name,
+        traitLabel = traitLabel,
+        role = SimRole.entries.firstOrNull { it.name == role } ?: SimRole.NEIGHBOR,
+        friendship = friendship,
+        romance = romance,
+        routine = RoutineActivity.entries.firstOrNull { it.name == routine } ?: RoutineActivity.STROLL,
+        posX = posX,
+        posZ = posZ,
+        facing = facing,
+        skinTone = skinTone,
+        hairStyle = hairStyle,
+        hairColor = hairColor,
+        outfitStyle = outfitStyle,
+        outfitColor = outfitColor,
+        bodyBuild = bodyBuild,
+        bodyHeight = bodyHeight,
+        isChild = isChild
+    )
+}
+
+fun SimNpcState.toEntity(now: Long = System.currentTimeMillis()): SimRelationshipEntity = SimRelationshipEntity(
+    id = id,
+    userId = userId,
+    npcId = npcId,
+    name = name,
+    traitLabel = traitLabel,
+    role = role.name,
+    friendship = friendship.coerceIn(0, 100),
+    romance = romance.coerceIn(0, 100),
+    routine = routine.name,
+    posX = posX,
+    posZ = posZ,
+    facing = facing,
+    skinTone = skinTone,
+    hairStyle = hairStyle,
+    hairColor = hairColor,
+    outfitStyle = outfitStyle,
+    outfitColor = outfitColor,
+    bodyBuild = bodyBuild,
+    bodyHeight = bodyHeight,
+    isChild = isChild,
+    updatedAtMs = now
+)
+
+@Entity(
+    tableName = "inventory_items",
+    indices = [Index(value = ["userId"])]
+)
+data class InventoryItemEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val category: String,
+    val refKey: String,
+    val title: String,
+    val value: Long,
+    val quantity: Int,
+    val createdAtMs: Long
+) {
+    fun toModel(): InventoryItem = InventoryItem(
+        id = id,
+        userId = userId,
+        category = InventoryCategory.entries.firstOrNull { it.name == category } ?: InventoryCategory.ART,
+        refKey = refKey,
+        title = title,
+        value = value,
+        quantity = quantity
+    )
+}
+
+fun InventoryItem.toEntity(now: Long = System.currentTimeMillis()): InventoryItemEntity = InventoryItemEntity(
+    id = id,
+    userId = userId,
+    category = category.name,
+    refKey = refKey,
+    title = title,
+    value = value,
+    quantity = quantity.coerceAtLeast(1),
     createdAtMs = now
 )
 

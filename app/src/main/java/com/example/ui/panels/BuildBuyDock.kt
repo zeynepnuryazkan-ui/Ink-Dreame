@@ -21,32 +21,45 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Backpack
 import androidx.compose.material.icons.rounded.Bathtub
 import androidx.compose.material.icons.rounded.Bed
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Desk
+import androidx.compose.material.icons.rounded.DoorFront
+import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.LocalDining
 import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Shower
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Wash
+import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,11 +72,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.FurnitureCategory
 import com.example.data.model.FurnitureKind
 import com.example.data.model.HomeFloorStyle
 import com.example.data.model.HomeWallStyle
 import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerProfile
+import com.example.data.model.RoomPreset
+import com.example.ui.BuildTool
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.InkNavy
 import com.example.ui.theme.InkNavyDeep
@@ -79,23 +95,34 @@ import com.example.ui.world.parseHexColor
 fun BuildBuyDock(
     profile: PlayerProfile,
     placedFurniture: List<PlacedFurniture>,
+    buildTool: BuildTool,
     selectedKind: FurnitureKind,
+    selectedRoomPreset: RoomPreset,
     buildRotation: Int,
     selectedItem: PlacedFurniture?,
+    isMovingSelected: Boolean,
+    onSelectTool: (BuildTool) -> Unit,
     onSelectKind: (FurnitureKind) -> Unit,
+    onSelectRoomPreset: (RoomPreset) -> Unit,
     onRotateBuild: () -> Unit,
+    onStartMoveSelected: (PlacedFurniture) -> Unit,
     onRotateSelectedItem: (PlacedFurniture) -> Unit,
+    onStoreSelectedItem: (PlacedFurniture) -> Unit,
     onSellSelectedItem: (PlacedFurniture) -> Unit,
     onClearSelectedItem: () -> Unit,
     onApplyFloor: (HomeFloorStyle) -> Unit,
     onApplyWall: (HomeWallStyle) -> Unit,
-    onUpgradeTier: () -> Unit,
     onExitBuildMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onExitBuildMode() }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(0) } // 0=Mobilya, 1=Duvar & Oda, 2=Zemin & Boya
+    var furnCategory by remember { mutableStateOf<FurnitureCategory?>(null) }
     val comfortScore = remember(placedFurniture) { placedFurniture.sumOf { it.kind.comfortScore } }
+    val filteredFurniture = remember(furnCategory) {
+        if (furnCategory == null) FurnitureKind.entries
+        else FurnitureKind.entries.filter { it.category == furnCategory }
+    }
 
     Surface(
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
@@ -107,10 +134,10 @@ fun BuildBuyDock(
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top bar: Title + Money + Comfort + Rotate + Exit
+            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -118,11 +145,11 @@ fun BuildBuyDock(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "İNŞA & DEKOR MODU",
+                        text = "İNŞA & SATIN AL MODU",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = BrassGold,
-                        letterSpacing = 0.8.sp
+                        letterSpacing = 0.7.sp
                     )
                     Text(
                         text = "${profile.money} ₺ · Konfor +$comfortScore · ${placedFurniture.size} eşya",
@@ -131,10 +158,7 @@ fun BuildBuyDock(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         onClick = onRotateBuild,
                         shape = RoundedCornerShape(12.dp),
@@ -144,10 +168,7 @@ fun BuildBuyDock(
                             .height(48.dp)
                             .testTag("build_rotate_button")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.RotateRight, contentDescription = "90° Döndür", tint = BrassGold, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("${(buildRotation % 4) * 90}°", style = MaterialTheme.typography.labelMedium, color = ParchmentLight)
@@ -164,81 +185,100 @@ fun BuildBuyDock(
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Canlı Mod", style = MaterialTheme.typography.labelLarge)
+                        Text("Canlı Mod", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
 
-            // Selected Placed Item Controls (Move/Rotate/Sell)
+            // Selected Placed Item Controls (Move / Rotate / Store / Sell)
             if (selectedItem != null) {
                 val refund = (selectedItem.kind.price * 0.7f).toLong()
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MarmaraTeal.copy(alpha = 0.25f),
-                    border = BorderStroke(1.dp, Color(0xFF6EF560)),
+                    border = BorderStroke(1.dp, if (isMovingSelected) BrassGold else Color(0xFF6EF560)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(selectedItem.kind.label, style = MaterialTheme.typography.titleSmall, color = ParchmentLight)
-                            Text("Konum (${selectedItem.gridX + 1}, ${selectedItem.gridZ + 1})", style = MaterialTheme.typography.labelSmall, color = BrassGold)
+                            Text(selectedItem.kind.label, style = MaterialTheme.typography.labelLarge, color = ParchmentLight, maxLines = 1)
+                            Text(
+                                if (isMovingSelected) "Yeni kareye dokun!" else "Konum (${selectedItem.gridX + 1},${selectedItem.gridZ + 1})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BrassGold
+                            )
+                        }
+                        IconButton(onClick = { onStartMoveSelected(selectedItem) }) {
+                            Icon(Icons.Rounded.OpenWith, contentDescription = "Taşı", tint = if (isMovingSelected) BrassGold else ParchmentLight)
                         }
                         IconButton(onClick = { onRotateSelectedItem(selectedItem) }) {
-                            Icon(Icons.Rounded.RotateRight, contentDescription = "Eşyayı döndür", tint = ParchmentLight)
+                            Icon(Icons.Rounded.RotateRight, contentDescription = "Döndür", tint = ParchmentLight)
                         }
-                        Surface(
-                            onClick = { onSellSelectedItem(selectedItem) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = Terracotta,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("build_sell_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(17.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Sat (+${refund}₺)", style = MaterialTheme.typography.labelSmall, color = SurfaceWhite)
-                            }
+                        IconButton(onClick = { onStoreSelectedItem(selectedItem) }) {
+                            Icon(Icons.Rounded.Backpack, contentDescription = "Envantere kaldır", tint = Color(0xFF8CD5DE))
+                        }
+                        IconButton(onClick = { onSellSelectedItem(selectedItem) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Sat (+${refund}₺)", tint = Color(0xFFFF8F85))
                         }
                         IconButton(onClick = onClearSelectedItem) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Seçimi kaldır", tint = ParchmentLight)
+                            Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = ParchmentLight)
                         }
                     }
                 }
             }
 
-            // Category Pills
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DockTabChip("Mobilya", tab == 0, Modifier.weight(1f)) { tab = 0 }
-                DockTabChip("Zemin & Duvar", tab == 1, Modifier.weight(1f)) { tab = 1 }
-                DockTabChip("Ev Büyüt", tab == 2, Modifier.weight(1f)) { tab = 2 }
+            // Main Dock Tabs
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DockTabChip("Mobilya", tab == 0, Modifier.weight(1f)) {
+                    tab = 0
+                    onSelectTool(BuildTool.FURNITURE)
+                }
+                DockTabChip("Duvar & Oda", tab == 1, Modifier.weight(1f)) {
+                    tab = 1
+                    if (buildTool == BuildTool.FURNITURE) onSelectTool(BuildTool.WALL_SOLID)
+                }
+                DockTabChip("Zemin & Boya", tab == 2, Modifier.weight(1f)) {
+                    tab = 2
+                }
             }
 
             when (tab) {
                 0 -> {
-                    Text(
-                        text = "Eşya seç ve evin içindeki yeşil karelere dokunarak yerleştir:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7BE8C6)
-                    )
+                    // Furniture Category Filters
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = furnCategory == null,
+                            onClick = { furnCategory = null },
+                            label = { Text("Tümü") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = BrassGold, selectedLabelColor = InkNavyDeep)
+                        )
+                        FurnitureCategory.entries.forEach { cat ->
+                            FilterChip(
+                                selected = furnCategory == cat,
+                                onClick = { furnCategory = cat },
+                                label = { Text(cat.label) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Terracotta, selectedLabelColor = SurfaceWhite)
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FurnitureKind.entries.forEach { kind ->
-                            val isSel = selectedKind == kind && selectedItem == null
+                        filteredFurniture.forEach { kind ->
+                            val isSel = buildTool == BuildTool.FURNITURE && selectedKind == kind && selectedItem == null
                             val canAfford = profile.money >= kind.price
                             Surface(
                                 onClick = {
@@ -248,45 +288,19 @@ fun BuildBuyDock(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (isSel) Terracotta else InkNavy,
                                 border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) BrassGold else ParchmentBorder.copy(alpha = 0.3f)),
-                                modifier = Modifier.width(136.dp)
+                                modifier = Modifier.width(132.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
+                                Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = furnitureIcon(kind),
-                                            contentDescription = null,
-                                            tint = if (isSel) ParchmentLight else BrassGold,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = "${kind.price} ₺",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (canAfford) Color(0xFFE7BE68) else Color(0xFFFF8F85)
-                                        )
+                                        Icon(furnitureIcon(kind), contentDescription = null, tint = if (isSel) ParchmentLight else BrassGold, modifier = Modifier.size(18.dp))
+                                        Text("${kind.price} ₺", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (canAfford) BrassGold else Color(0xFFFF8F85))
                                     }
-                                    Text(
-                                        text = kind.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = ParchmentLight,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = kind.needHint,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ParchmentLight.copy(alpha = 0.72f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(kind.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = ParchmentLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(kind.needHint, style = MaterialTheme.typography.labelSmall, color = ParchmentLight.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -294,8 +308,73 @@ fun BuildBuyDock(
                 }
 
                 1 -> {
+                    // Wall / Door / Window / Room Preset / Bulldoze
+                    val wallTools = listOf(
+                        Triple(BuildTool.WALL_SOLID, "Duvar (120₺)", Icons.Rounded.Wallpaper),
+                        Triple(BuildTool.WALL_DOOR, "Kapı (240₺)", Icons.Rounded.DoorFront),
+                        Triple(BuildTool.WALL_WINDOW, "Pencere (210₺)", Icons.Rounded.Window),
+                        Triple(BuildTool.ROOM_PRESET, "Hazır Oda", Icons.Rounded.MeetingRoom),
+                        Triple(BuildTool.BULLDOZE, "Yık / Kaldır", Icons.Rounded.DeleteOutline)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        wallTools.forEach { (tool, label, icon) ->
+                            val isSel = buildTool == tool
+                            Surface(
+                                onClick = { onSelectTool(tool) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSel) Terracotta else InkNavy,
+                                border = BorderStroke(1.dp, if (isSel) BrassGold else ParchmentBorder.copy(alpha = 0.35f)),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(icon, contentDescription = null, tint = if (isSel) SurfaceWhite else BrassGold, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
+                                }
+                            }
+                        }
+                    }
+
+                    if (buildTool == BuildTool.ROOM_PRESET) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RoomPreset.entries.forEach { preset ->
+                                val active = selectedRoomPreset == preset
+                                Surface(
+                                    onClick = { onSelectRoomPreset(preset) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) MarmaraTeal else InkNavy,
+                                    border = BorderStroke(1.dp, if (active) BrassGold else ParchmentBorder.copy(alpha = 0.3f)),
+                                    modifier = Modifier.width(164.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(9.dp)) {
+                                        Text("${preset.label} · ${preset.price}₺", style = MaterialTheme.typography.labelMedium, color = ParchmentLight, fontWeight = FontWeight.Bold)
+                                        Text(preset.desc, style = MaterialTheme.typography.labelSmall, color = ParchmentLight.copy(alpha = 0.78f), maxLines = 2)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Izgara çizgilerine dokunarak duvar/kapı/pencere ekle veya kaldır.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF7BE8C6)
+                        )
+                    }
+                }
+
+                2 -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Zemin Kaplaması", style = MaterialTheme.typography.labelMedium, color = BrassGold)
+                        Text("Zemin Kaplaması", style = MaterialTheme.typography.labelSmall, color = BrassGold)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -309,33 +388,21 @@ fun BuildBuyDock(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (active) Terracotta else InkNavy,
                                     border = BorderStroke(1.dp, if (active) BrassGold else ParchmentBorder.copy(alpha = 0.35f)),
-                                    modifier = Modifier.height(50.dp)
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(parseHexColor(style.primaryHex))
-                                        )
-                                        Column {
-                                            Text(style.label, style = MaterialTheme.typography.labelMedium, color = ParchmentLight)
-                                            Text(
-                                                text = if (active) "Seçili" else if (style.price == 0L) "Ücretsiz" else "${style.price} ₺",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = BrassGold
-                                            )
-                                        }
+                                        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(parseHexColor(style.primaryHex)))
+                                        Text("${style.label} (${if (active) "Seçili" else "${style.price}₺"})", style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
                                     }
                                 }
                             }
                         }
 
-                        Text("Duvar Boyası & Dokusu", style = MaterialTheme.typography.labelMedium, color = BrassGold)
+                        Text("Duvar Boyası", style = MaterialTheme.typography.labelSmall, color = BrassGold)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -349,70 +416,16 @@ fun BuildBuyDock(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (active) Terracotta else InkNavy,
                                     border = BorderStroke(1.dp, if (active) BrassGold else ParchmentBorder.copy(alpha = 0.35f)),
-                                    modifier = Modifier.height(50.dp)
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(parseHexColor(wall.wallHex))
-                                        )
-                                        Column {
-                                            Text(wall.label, style = MaterialTheme.typography.labelMedium, color = ParchmentLight)
-                                            Text(
-                                                text = if (active) "Seçili" else if (wall.price == 0L) "Ücretsiz" else "${wall.price} ₺",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = BrassGold
-                                            )
-                                        }
+                                        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(parseHexColor(wall.wallHex)))
+                                        Text("${wall.label} (${if (active) "Seçili" else "${wall.price}₺"})", style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                2 -> {
-                    val nextTierCost = if (profile.homeTier == 1) 2400L else 5500L
-                    val nextTitle = when (profile.homeTier) {
-                        1 -> "Seviye 2: Bahçeli Ahşap Teraslı Ev"
-                        2 -> "Seviye 3: Marmara Çatı Katı Köşkü"
-                        else -> "Maksimum Ev Seviyesine Ulaşıldı!"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = InkNavy,
-                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Apartment, contentDescription = null, tint = BrassGold, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Mevcut Ev: Seviye ${profile.homeTier}/3", style = MaterialTheme.typography.titleSmall, color = ParchmentLight)
-                                }
-                                Text(nextTitle, style = MaterialTheme.typography.labelSmall, color = ParchmentLight.copy(alpha = 0.78f))
-                            }
-                            if (profile.homeTier < 3) {
-                                Button(
-                                    onClick = onUpgradeTier,
-                                    enabled = profile.money >= nextTierCost,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Terracotta),
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("upgrade_home_button")
-                                ) {
-                                    Text("Yükselt ($nextTierCost ₺)", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -438,25 +451,28 @@ private fun DockTabChip(
         modifier = modifier.height(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (selected) InkNavyDeep else ParchmentLight
-            )
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (selected) InkNavyDeep else ParchmentLight)
         }
     }
 }
 
 internal fun furnitureIcon(kind: FurnitureKind): ImageVector = when (kind) {
-    FurnitureKind.DESK -> Icons.Rounded.Desk
     FurnitureKind.BED -> Icons.Rounded.Bed
+    FurnitureKind.CRIB -> Icons.Rounded.ChildCare
     FurnitureKind.SOFA -> Icons.Rounded.Chair
-    FurnitureKind.BOOKCASE -> Icons.Rounded.AutoStories
+    FurnitureKind.TV_UNIT -> Icons.Rounded.Tv
+    FurnitureKind.FRIDGE -> Icons.Rounded.Kitchen
+    FurnitureKind.STOVE -> Icons.Rounded.LocalDining
+    FurnitureKind.DINING_TABLE -> Icons.Rounded.LocalDining
     FurnitureKind.ESPRESSO -> Icons.Rounded.Coffee
+    FurnitureKind.SHOWER -> Icons.Rounded.Shower
     FurnitureKind.BATHTUB -> Icons.Rounded.Bathtub
+    FurnitureKind.TOILET -> Icons.Rounded.Wash
+    FurnitureKind.DESK -> Icons.Rounded.Desk
+    FurnitureKind.BOOKCASE -> Icons.Rounded.AutoStories
     FurnitureKind.EASEL -> Icons.Rounded.Brush
     FurnitureKind.PIANO -> Icons.Rounded.MusicNote
     FurnitureKind.PLANT -> Icons.Rounded.LocalFlorist
     FurnitureKind.LAMP -> Icons.Rounded.Lightbulb
+    FurnitureKind.RUG -> Icons.Rounded.Wallpaper
 }

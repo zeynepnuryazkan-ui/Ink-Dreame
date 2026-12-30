@@ -111,4 +111,40 @@ interface InkDreamsDao {
 
     @Query("DELETE FROM home_furniture WHERE id = :itemId")
     suspend fun deleteHomeFurniture(itemId: String)
+
+    // --- Home Walls / Doors / Windows ---
+    @Query("SELECT * FROM home_walls WHERE userId = :userId")
+    fun observeHomeWalls(userId: String): Flow<List<HomeWallEntity>>
+
+    @Query("SELECT COUNT(*) FROM home_walls WHERE userId = :userId")
+    suspend fun countHomeWalls(userId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHomeWall(wall: HomeWallEntity)
+
+    @Query("DELETE FROM home_walls WHERE id = :wallId")
+    suspend fun deleteHomeWall(wallId: String)
+
+    // --- Sim Relationships & Autonomous Family / Town NPCs ---
+    @Query("SELECT * FROM sim_relationships WHERE userId = :userId ORDER BY isChild DESC, romance DESC, friendship DESC")
+    fun observeSimRelationships(userId: String): Flow<List<SimRelationshipEntity>>
+
+    @Query("SELECT COUNT(*) FROM sim_relationships WHERE userId = :userId")
+    suspend fun countSimRelationships(userId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSimRelationship(rel: SimRelationshipEntity)
+
+    // --- Sim Inventory ---
+    @Query("SELECT * FROM inventory_items WHERE userId = :userId ORDER BY createdAtMs DESC")
+    fun observeInventory(userId: String): Flow<List<InventoryItemEntity>>
+
+    @Query("SELECT * FROM inventory_items WHERE userId = :userId AND refKey = :refKey LIMIT 1")
+    suspend fun getInventoryByRef(userId: String, refKey: String): InventoryItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertInventoryItem(item: InventoryItemEntity)
+
+    @Query("DELETE FROM inventory_items WHERE id = :itemId")
+    suspend fun deleteInventoryItem(itemId: String)
 }

@@ -18,12 +18,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backpack
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.SentimentVerySatisfied
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,23 +45,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.DistrictVenue
 import com.example.data.model.PlacedFurniture
-import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
-import com.example.data.model.SimMood
+import com.example.data.model.SimNpcState
+import com.example.data.model.SimRole
 import com.example.data.model.WorldTapTarget
+import com.example.ui.SimInteraction
 import com.example.ui.theme.BrassGold
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkNavy
 import com.example.ui.theme.InkNavyDeep
 import com.example.ui.theme.MarmaraTeal
 import com.example.ui.theme.ModaSage
-import com.example.ui.theme.ParchmentBorder
 import com.example.ui.theme.ParchmentLight
 import com.example.ui.theme.RoseWedding
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Terracotta
-import com.example.ui.world.parseHexColor
 
 @Composable
 fun SimsPieActionCard(
@@ -67,21 +68,19 @@ fun SimsPieActionCard(
     onDismiss: () -> Unit,
     onUseFurniture: (PlacedFurniture) -> Unit,
     onEditFurnitureInBuild: (PlacedFurniture) -> Unit,
-    onNpcGreet: (PlayerPresence) -> Unit,
-    onNpcDeepTalk: (PlayerPresence) -> Unit,
-    onNpcJoke: (PlayerPresence) -> Unit,
-    onNpcBuyCoffee: (PlayerPresence) -> Unit,
-    onOpenSocialWithNpc: () -> Unit,
+    onStoreFurniture: (PlacedFurniture) -> Unit,
+    onSimInteraction: (SimNpcState, SimInteraction) -> Unit,
+    onVenueInteract: (DistrictVenue) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onDismiss() }
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = InkNavyDeep.copy(alpha = 0.94f),
-        border = BorderStroke(1.5.dp, BrassGold.copy(alpha = 0.7f)),
+        color = InkNavyDeep.copy(alpha = 0.95f),
+        border = BorderStroke(1.5.dp, BrassGold.copy(alpha = 0.75f)),
         shadowElevation = 14.dp,
         modifier = modifier
-            .widthIn(max = 360.dp)
+            .widthIn(max = 370.dp)
             .fillMaxWidth()
             .testTag("sims_pie_action_card")
     ) {
@@ -132,39 +131,49 @@ fun SimsPieActionCard(
                         Text(item.kind.actionLabel, style = MaterialTheme.typography.titleSmall)
                     }
 
-                    OutlinedButton(
-                        onClick = { onEditFurnitureInBuild(item) },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BrassGold),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Rounded.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("İnşa Modunda Taşı / Sat")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onEditFurnitureInBuild(item) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = BrassGold),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Taşı / Döndür")
+                        }
+                        OutlinedButton(
+                            onClick = { onStoreFurniture(item) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color(0xFF8CD5DE).copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF8CD5DE)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Backpack, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Çantaya Koy")
+                        }
                     }
                 }
 
-                is WorldTapTarget.NpcAuthor -> {
-                    val npc = target.presence
+                is WorldTapTarget.NpcSim -> {
+                    val sim = target.sim
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (npc.spouseName.isNotBlank()) "${npc.penName} ♥" else npc.penName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ParchmentLight
-                            )
-                            Text(
-                                text = "${npc.venueName} · Etkileşim Seç",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = BrassGold
-                            )
+                            Text("${sim.name} · ${sim.statusBadge}", style = MaterialTheme.typography.titleMedium, color = ParchmentLight)
+                            Text("${sim.traitLabel} · ${sim.routine.label}", style = MaterialTheme.typography.labelSmall, color = BrassGold)
+                            if (!sim.isChild) {
+                                Text("Dostluk %${sim.friendship}  •  Romantizm %${sim.romance}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF6C2CB))
+                            }
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = ParchmentLight)
@@ -172,37 +181,91 @@ fun SimsPieActionCard(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PieButton(Icons.Rounded.WavingHand, "Selam Ver\n(+Sosyal)", MarmaraTeal, Modifier.weight(1f)) {
-                            onNpcGreet(npc)
+                        PieButton(Icons.Rounded.WavingHand, "Selam Ver", MarmaraTeal, Modifier.weight(1f)) {
+                            onSimInteraction(sim, SimInteraction.GREET)
                         }
-                        PieButton(Icons.Rounded.Forum, "Edebiyat\nSohbeti", ModaSage, Modifier.weight(1f)) {
-                            onNpcDeepTalk(npc)
+                        PieButton(Icons.Rounded.Forum, "Sohbet Et", ModaSage, Modifier.weight(1f)) {
+                            onSimInteraction(sim, SimInteraction.CHAT)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PieButton(Icons.Rounded.SentimentVerySatisfied, "Şaka Yap\n(+Eğlence)", BrassGold, Modifier.weight(1f), textDark = true) {
-                            onNpcJoke(npc)
+                        PieButton(Icons.Rounded.SentimentVerySatisfied, "Şaka Yap", BrassGold, Modifier.weight(1f), textDark = true) {
+                            onSimInteraction(sim, SimInteraction.JOKE)
                         }
-                        PieButton(Icons.Rounded.Coffee, "Kahve (90₺)\n(+İlham)", Terracotta, Modifier.weight(1f), enabled = profile.money >= 90L) {
-                            onNpcBuyCoffee(npc)
+                        PieButton(Icons.Rounded.ThumbUp, "İltifat Et", Terracotta, Modifier.weight(1f)) {
+                            onSimInteraction(sim, SimInteraction.COMPLIMENT)
                         }
                     }
-                    OutlinedButton(
-                        onClick = onOpenSocialWithNpc,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, RoseWedding.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF6C2CB)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Arkadaşlık & Evlilik Menüsü")
+
+                    if (!sim.isChild) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PieButton(Icons.Rounded.Favorite, "Flört Et", RoseWedding, Modifier.weight(1f)) {
+                                onSimInteraction(sim, SimInteraction.FLIRT)
+                            }
+                            PieButton(Icons.Rounded.Favorite, "Öp ♥", Color(0xFFB3385D), Modifier.weight(1f)) {
+                                onSimInteraction(sim, SimInteraction.KISS)
+                            }
+                        }
+                        if (sim.role == SimRole.SPOUSE && profile.childName.isBlank()) {
+                            Button(
+                                onClick = { onSimInteraction(sim, SimInteraction.HAVE_CHILD) },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = BrassGold, contentColor = InkNavyDeep),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.ChildCare, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Çocuk Sahibi Ol!", fontWeight = FontWeight.Bold)
+                            }
+                        } else if (profile.spouseName.isBlank()) {
+                            Button(
+                                onClick = { onSimInteraction(sim, SimInteraction.MARRY) },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RoseWedding),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (sim.romance >= 55) "Evlen ♥" else "Evlilik Teklifi (%55 Aşk gerekir)")
+                            }
+                        }
                     }
                 }
 
-                is WorldTapTarget.DistrictVenue -> Unit
+                is WorldTapTarget.NeighborhoodVenue -> {
+                    val v = target.venue
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(v.title, style = MaterialTheme.typography.titleMedium, color = ParchmentLight)
+                            Text(v.subtitle, style = MaterialTheme.typography.labelSmall, color = BrassGold)
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = ParchmentLight)
+                        }
+                    }
+                    Button(
+                        onClick = { onVenueInteract(v) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Terracotta),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(Icons.Rounded.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Yürü & Ziyaret Et")
+                    }
+                }
+
+                is WorldTapTarget.WallEdge -> Unit
             }
         }
     }
@@ -214,128 +277,20 @@ private fun PieButton(
     label: String,
     bgColor: Color,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
     textDark: Boolean = false,
     onClick: () -> Unit
 ) {
     Button(
         onClick = onClick,
-        enabled = enabled,
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = bgColor,
             contentColor = if (textDark) InkNavyDeep else SurfaceWhite
         ),
-        modifier = modifier.height(54.dp)
+        modifier = modifier.height(48.dp)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-fun SimNeedsPopover(
-    profile: PlayerProfile,
-    mood: SimMood,
-    comfortScore: Int,
-    onGoHome: () -> Unit,
-    onOpenBuild: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    BackHandler { onClose() }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = ParchmentLight,
-        border = BorderStroke(2.dp, parseHexColor(mood.plumbobHex)),
-        shadowElevation = 12.dp,
-        modifier = modifier
-            .widthIn(max = 350.dp)
-            .fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(parseHexColor(mood.plumbobHex))
-                    )
-                    Column {
-                        Text("Ruh Hali: ${mood.label}", style = MaterialTheme.typography.titleMedium, color = InkNavy)
-                        Text(mood.subtitle, style = MaterialTheme.typography.labelSmall, color = InkMuted)
-                    }
-                }
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = InkNavy)
-                }
-            }
-
-            NeedRow("Enerji", profile.energy, ModaSage)
-            NeedRow("İlham", profile.inspiration, MarmaraTeal)
-            NeedRow("Hijyen", profile.hygiene, Color(0xFF4F93A8))
-            NeedRow("Eğlence", profile.funNeed, BrassGold)
-            NeedRow("Sosyal", profile.socialNeed, Terracotta)
-
-            Text(
-                text = "Ev Konforu: +$comfortScore · Ev Seviyesi ${profile.homeTier}/3",
-                style = MaterialTheme.typography.labelMedium,
-                color = InkNavy
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onGoHome,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Text("Eve Git")
-                }
-                Button(
-                    onClick = onOpenBuild,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Terracotta),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Text("Evi Düzenle")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NeedRow(label: String, value: Int, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = InkNavy, modifier = Modifier.width(62.dp))
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(ParchmentBorder.copy(alpha = 0.65f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth((value.coerceIn(0, 100) / 100f))
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(if (value < 25) Color(0xFFD64545) else color)
-            )
-        }
-        Text("${value}%", style = MaterialTheme.typography.labelSmall, color = InkMuted, modifier = Modifier.width(36.dp))
     }
 }

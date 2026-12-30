@@ -3,15 +3,23 @@ package com.example.data.local
 import android.content.Context
 import com.example.data.model.ChatMessage
 import com.example.data.model.FurnitureKind
+import com.example.data.model.HomeWallSegment
+import com.example.data.model.InventoryCategory
+import com.example.data.model.InventoryItem
 import com.example.data.model.LiteraryBackground
 import com.example.data.model.LocalAccountSummary
 import com.example.data.model.Manuscript
 import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
+import com.example.data.model.RoutineActivity
 import com.example.data.model.SIGNABLE_AUTHORS
 import com.example.data.model.ShowcaseBook
+import com.example.data.model.SimNpcState
+import com.example.data.model.SimRole
 import com.example.data.model.SocialEvent
+import com.example.data.model.WallKind
+import com.example.data.model.WallOrientation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +74,7 @@ class LocalInkDreamsRepository(
                 return Result.failure(IllegalArgumentException("Kullanıcı adı en az 3 karakter olmalıdır."))
             }
             val account = dao.getAccountByUsername(cleanUser)
-                ?: return Result.failure(IllegalArgumentException("Bu kullanıcı adıyla kayıtlı bir yazar bulunamadı."))
+                ?: return Result.failure(IllegalArgumentException("Bu kullanıcı adıyla kayıtlı bir karakter bulunamadı."))
 
             if (!account.isQuickGuest) {
                 if (password.isBlank()) {
@@ -129,12 +137,12 @@ class LocalInkDreamsRepository(
         return try {
             ensureWorldSeeded()
             val suffix = (100..999).random()
-            val username = "yazar$suffix"
+            val username = "sim$suffix"
             val uid = "gst_${UUID.randomUUID().toString().replace("-", "").take(12)}"
             val account = LocalAccountEntity(
                 userId = uid,
                 username = username,
-                displayName = "Moda Yazarı",
+                displayName = "Moda Sakini",
                 passwordHash = "",
                 salt = "",
                 isQuickGuest = true,
@@ -168,7 +176,7 @@ class LocalInkDreamsRepository(
         dao.setActiveSession(ActiveSessionEntity(id = 1, activeUserId = null))
     }
 
-    // --- World Seeding (Local Istanbul Authors, Chat, Showcase) ---
+    // --- World Seeding ---
 
     suspend fun ensureWorldSeeded() {
         val now = System.currentTimeMillis()
@@ -178,12 +186,12 @@ class LocalInkDreamsRepository(
                     userId = "npc_defne",
                     penName = "Defne Karahan",
                     onlineActive = true,
-                    posX = 13.8,
-                    posZ = -7.4,
+                    posX = -15.2,
+                    posZ = -11.5,
                     facing = 0.2,
-                    venueName = "Bahariye Kahve Evi",
-                    seatedTyping = true,
-                    skinTone = "#F2D2B6",
+                    venueName = "Moda Kafe",
+                    seatedTyping = false,
+                    skinTone = "#F6DEC8",
                     hairStyle = "LONG",
                     hairColor = "#3B281E",
                     outfitStyle = "TRENCH",
@@ -196,15 +204,15 @@ class LocalInkDreamsRepository(
                     userId = "npc_mert",
                     penName = "Mert Özdemir",
                     onlineActive = true,
-                    posX = -6.8,
-                    posZ = -7.8,
+                    posX = 15.8,
+                    posZ = -11.5,
                     facing = 2.9,
-                    venueName = "Moda Halk Kütüphanesi",
-                    seatedTyping = true,
-                    skinTone = "#E4B896",
+                    venueName = "Kariyer Merkezi",
+                    seatedTyping = false,
+                    skinTone = "#E8BFA0",
                     hairStyle = "SHORT",
                     hairColor = "#1E1A18",
-                    outfitStyle = "SWEATER",
+                    outfitStyle = "BLAZER",
                     outfitColor = "#A84A35",
                     glassesOn = false,
                     spouseName = "",
@@ -214,15 +222,15 @@ class LocalInkDreamsRepository(
                     userId = "npc_zeynep",
                     penName = "Zeynep Arslan",
                     onlineActive = true,
-                    posX = -0.8,
-                    posZ = 18.5,
+                    posX = -1.2,
+                    posZ = 16.5,
                     facing = 0.0,
-                    venueName = "Evlilik İskelesi",
+                    venueName = "Marmara İskelesi",
                     seatedTyping = false,
-                    skinTone = "#F2D2B6",
+                    skinTone = "#F6DEC8",
                     hairStyle = "BUN",
                     hairColor = "#6B432A",
-                    outfitStyle = "BLAZER",
+                    outfitStyle = "SWEATER",
                     outfitColor = "#4F6F61",
                     glassesOn = true,
                     spouseName = "",
@@ -232,16 +240,34 @@ class LocalInkDreamsRepository(
                     userId = "npc_caner",
                     penName = "Caner Demirtaş",
                     onlineActive = true,
-                    posX = 25.4,
-                    posZ = -25.8,
+                    posX = -12.5,
+                    posZ = 11.2,
                     facing = -0.4,
-                    venueName = "Aslıhan Sahaflar Çarşısı",
+                    venueName = "Sahil Parkı",
                     seatedTyping = false,
-                    skinTone = "#D29B72",
+                    skinTone = "#D49B72",
                     hairStyle = "CURLY",
                     hairColor = "#2C1E1A",
-                    outfitStyle = "JACKET",
+                    outfitStyle = "CASUAL",
                     outfitColor = "#8E5C3E",
+                    glassesOn = false,
+                    spouseName = "",
+                    updatedAtMs = now
+                ),
+                PlayerPresenceEntity(
+                    userId = "npc_emre",
+                    penName = "Emre Kaya",
+                    onlineActive = true,
+                    posX = 8.5,
+                    posZ = 8.2,
+                    facing = 1.6,
+                    venueName = "Moda Sahil",
+                    seatedTyping = false,
+                    skinTone = "#B87A52",
+                    hairStyle = "PONYTAIL",
+                    hairColor = "#1E1A18",
+                    outfitStyle = "SPORT",
+                    outfitColor = "#D49B38",
                     glassesOn = false,
                     spouseName = "",
                     updatedAtMs = now
@@ -257,7 +283,7 @@ class LocalInkDreamsRepository(
                     channelId = "moda_square",
                     senderId = "npc_defne",
                     senderName = "Defne Karahan",
-                    text = "Bahariye Kahve Evi'nde filtre kahve taze demlendi, yeni bölüm yazan var mı?",
+                    text = "Moda Kafe'de taze kahve kokusu var, uğramak isteyen var mı?",
                     messageKind = "CHAT",
                     createdAtMs = now - 180_000L
                 )
@@ -266,22 +292,11 @@ class LocalInkDreamsRepository(
                 ChatMessageEntity(
                     id = "seed_msg_2",
                     channelId = "moda_square",
-                    senderId = "npc_caner",
-                    senderName = "Caner Demirtaş",
-                    text = "Cağaloğlu Matbaası'ndan sıcak baskı kokusu geliyor; bugün yeni kitaplar bandrol alıyor.",
+                    senderId = "npc_mert",
+                    senderName = "Mert Özdemir",
+                    text = "Kariyer Merkezi'nde yeni projeler açıldı, mesaiye kalanlar terfi alıyor!",
                     messageKind = "CHAT",
                     createdAtMs = now - 95_000L
-                )
-            )
-            dao.insertChatMessage(
-                ChatMessageEntity(
-                    id = "seed_msg_3",
-                    channelId = "moda_square",
-                    senderId = "npc_zeynep",
-                    senderName = "Zeynep Arslan",
-                    text = "Kadıköy İskelesi'nde akşam güneşi harika, ilham arayanlara duyurulur.",
-                    messageKind = "CHAT",
-                    createdAtMs = now - 35_000L
                 )
             )
         }
@@ -322,14 +337,15 @@ class LocalInkDreamsRepository(
             val now = System.currentTimeMillis()
             val sanitized = profile.copy(
                 id = profile.userId,
-                fullName = profile.fullName.trim().take(50).ifBlank { "Yazar" },
-                penName = profile.penName.trim().take(50).ifBlank { "Kalem" },
+                fullName = profile.fullName.trim().take(50).ifBlank { "Elif Yılmaz" },
+                penName = profile.penName.trim().take(50).ifBlank { "Elif" },
                 lastSeenMs = now,
                 createdAtMs = now,
                 updatedAtMs = now
             )
             dao.upsertProfile(sanitized.toEntity(now))
             ensureStarterHomeSeeded(sanitized.userId)
+            ensureSimRelationshipsSeeded(sanitized.userId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -338,17 +354,208 @@ class LocalInkDreamsRepository(
         }
     }
 
+    // --- 10x8 Sims 4 Starter House (Walls, Doors, Windows, Rooms, Furniture) ---
+
     suspend fun ensureStarterHomeSeeded(userId: String) {
-        if (dao.countHomeFurniture(userId) > 0) return
         val now = System.currentTimeMillis()
-        val starters = listOf(
-            PlacedFurniture("home_desk_$userId", userId, FurnitureKind.DESK, gridX = 1, gridZ = 0, rotationQuarter = 0),
-            PlacedFurniture("home_bed_$userId", userId, FurnitureKind.BED, gridX = 4, gridZ = 0, rotationQuarter = 0),
-            PlacedFurniture("home_lamp_$userId", userId, FurnitureKind.LAMP, gridX = 0, gridZ = 0, rotationQuarter = 0),
-            PlacedFurniture("home_plant_$userId", userId, FurnitureKind.PLANT, gridX = 5, gridZ = 2, rotationQuarter = 0)
-        )
-        starters.forEach { dao.upsertHomeFurniture(it.toEntity(now)) }
+        if (dao.countHomeWalls(userId) == 0) {
+            val walls = mutableListOf<HomeWallSegment>()
+            fun addWall(gx: Int, gz: Int, o: WallOrientation, kind: WallKind = WallKind.SOLID) {
+                val id = "w_${userId}_${o.name}_${gx}_${gz}"
+                walls += HomeWallSegment(id, userId, gx, gz, o, kind)
+            }
+            // House perimeter: gx in 1..8 (8 tiles wide), gz in 1..6 (6 tiles deep)
+            for (gx in 1..8) {
+                val northKind = if (gx == 2 || gx == 6) WallKind.WINDOW else WallKind.SOLID
+                addWall(gx, 1, WallOrientation.NORTH, northKind)
+                val southKind = when (gx) {
+                    4 -> WallKind.DOOR
+                    2, 6 -> WallKind.WINDOW
+                    else -> WallKind.SOLID
+                }
+                addWall(gx, 7, WallOrientation.NORTH, southKind)
+            }
+            for (gz in 1..6) {
+                val westKind = if (gz == 3 || gz == 5) WallKind.WINDOW else WallKind.SOLID
+                addWall(1, gz, WallOrientation.WEST, westKind)
+                val eastKind = if (gz == 3 || gz == 5) WallKind.WINDOW else WallKind.SOLID
+                addWall(9, gz, WallOrientation.WEST, eastKind)
+            }
+            // Interior partitions: Bedroom (gx 1..4, gz 1..3), Bathroom (gx 5..8, gz 1..3)
+            for (gz in 1..3) {
+                addWall(5, gz, WallOrientation.WEST, WallKind.SOLID)
+            }
+            for (gx in 1..8) {
+                val kind = if (gx == 3 || gx == 6) WallKind.DOOR else WallKind.SOLID
+                addWall(gx, 4, WallOrientation.NORTH, kind)
+            }
+            walls.forEach { dao.upsertHomeWall(it.toEntity(now)) }
+        }
+
+        if (dao.countHomeFurniture(userId) == 0) {
+            val starters = listOf(
+                // Bedroom (gx 1..4, gz 1..3)
+                PlacedFurniture("home_bed_$userId", userId, FurnitureKind.BED, gridX = 2, gridZ = 1, rotationQuarter = 0),
+                PlacedFurniture("home_lamp_$userId", userId, FurnitureKind.LAMP, gridX = 1, gridZ = 1, rotationQuarter = 0),
+                PlacedFurniture("home_book_$userId", userId, FurnitureKind.BOOKCASE, gridX = 4, gridZ = 1, rotationQuarter = 0),
+                // Bathroom (gx 5..8, gz 1..3)
+                PlacedFurniture("home_shower_$userId", userId, FurnitureKind.SHOWER, gridX = 8, gridZ = 1, rotationQuarter = 0),
+                PlacedFurniture("home_toilet_$userId", userId, FurnitureKind.TOILET, gridX = 6, gridZ = 1, rotationQuarter = 0),
+                // Kitchen (gx 6..8, gz 4..6)
+                PlacedFurniture("home_fridge_$userId", userId, FurnitureKind.FRIDGE, gridX = 8, gridZ = 4, rotationQuarter = 0),
+                PlacedFurniture("home_stove_$userId", userId, FurnitureKind.STOVE, gridX = 7, gridZ = 4, rotationQuarter = 0),
+                PlacedFurniture("home_dining_$userId", userId, FurnitureKind.DINING_TABLE, gridX = 7, gridZ = 6, rotationQuarter = 0),
+                // Living & Study (gx 1..5, gz 4..6)
+                PlacedFurniture("home_sofa_$userId", userId, FurnitureKind.SOFA, gridX = 2, gridZ = 5, rotationQuarter = 0),
+                PlacedFurniture("home_tv_$userId", userId, FurnitureKind.TV_UNIT, gridX = 2, gridZ = 6, rotationQuarter = 2),
+                PlacedFurniture("home_desk_$userId", userId, FurnitureKind.DESK, gridX = 4, gridZ = 4, rotationQuarter = 0),
+                PlacedFurniture("home_plant_$userId", userId, FurnitureKind.PLANT, gridX = 1, gridZ = 6, rotationQuarter = 0)
+            )
+            starters.forEach { dao.upsertHomeFurniture(it.toEntity(now)) }
+        }
     }
+
+    suspend fun ensureSimRelationshipsSeeded(userId: String) {
+        if (dao.countSimRelationships(userId) > 0) return
+        val now = System.currentTimeMillis()
+        val townSims = listOf(
+            SimNpcState(
+                id = "rel_${userId}_defne",
+                userId = userId,
+                npcId = "npc_defne",
+                name = "Defne Karahan",
+                traitLabel = "Yaratıcı · Romantik",
+                role = SimRole.NEIGHBOR,
+                friendship = 28,
+                romance = 10,
+                routine = RoutineActivity.COFFEE,
+                posX = -15.2f,
+                posZ = -11.5f,
+                facing = 0.2f,
+                skinTone = "#F6DEC8",
+                hairStyle = "LONG",
+                hairColor = "#3B281E",
+                outfitStyle = "TRENCH",
+                outfitColor = "#2F6E7E",
+                bodyBuild = 0.94f,
+                bodyHeight = 0.98f
+            ),
+            SimNpcState(
+                id = "rel_${userId}_mert",
+                userId = userId,
+                npcId = "npc_mert",
+                name = "Mert Özdemir",
+                traitLabel = "Hırslı · Enerjik",
+                role = SimRole.NEIGHBOR,
+                friendship = 22,
+                romance = 0,
+                routine = RoutineActivity.WORK,
+                posX = 15.8f,
+                posZ = -11.5f,
+                facing = 2.9f,
+                skinTone = "#E8BFA0",
+                hairStyle = "SHORT",
+                hairColor = "#1E1A18",
+                outfitStyle = "BLAZER",
+                outfitColor = "#A84A35",
+                bodyBuild = 1.12f,
+                bodyHeight = 1.06f
+            ),
+            SimNpcState(
+                id = "rel_${userId}_zeynep",
+                userId = userId,
+                npcId = "npc_zeynep",
+                name = "Zeynep Arslan",
+                traitLabel = "Sosyal Kelebek · Neşeli",
+                role = SimRole.NEIGHBOR,
+                friendship = 32,
+                romance = 14,
+                routine = RoutineActivity.STROLL,
+                posX = -1.2f,
+                posZ = 16.5f,
+                facing = 0.0f,
+                skinTone = "#F6DEC8",
+                hairStyle = "BUN",
+                hairColor = "#6B432A",
+                outfitStyle = "SWEATER",
+                outfitColor = "#4F6F61",
+                bodyBuild = 0.92f,
+                bodyHeight = 0.96f
+            ),
+            SimNpcState(
+                id = "rel_${userId}_caner",
+                userId = userId,
+                npcId = "npc_caner",
+                name = "Caner Demirtaş",
+                traitLabel = "Gurme · Neşeli",
+                role = SimRole.NEIGHBOR,
+                friendship = 20,
+                romance = 5,
+                routine = RoutineActivity.STROLL,
+                posX = -12.5f,
+                posZ = 11.2f,
+                facing = -0.4f,
+                skinTone = "#D49B72",
+                hairStyle = "CURLY",
+                hairColor = "#2C1E1A",
+                outfitStyle = "CASUAL",
+                outfitColor = "#8E5C3E",
+                bodyBuild = 1.05f,
+                bodyHeight = 1.02f
+            ),
+            SimNpcState(
+                id = "rel_${userId}_emre",
+                userId = userId,
+                npcId = "npc_emre",
+                name = "Emre Kaya",
+                traitLabel = "Enerjik · Titiz",
+                role = SimRole.NEIGHBOR,
+                friendship = 18,
+                romance = 8,
+                routine = RoutineActivity.HOME_RELAX,
+                posX = 8.5f,
+                posZ = 8.2f,
+                facing = 1.6f,
+                skinTone = "#B87A52",
+                hairStyle = "PONYTAIL",
+                hairColor = "#1E1A18",
+                outfitStyle = "SPORT",
+                outfitColor = "#D49B38",
+                bodyBuild = 0.98f,
+                bodyHeight = 1.01f
+            )
+        )
+        townSims.forEach { dao.upsertSimRelationship(it.toEntity(now)) }
+    }
+
+    // --- Home Walls ---
+
+    fun observeHomeWalls(userId: String): Flow<List<HomeWallSegment>> =
+        dao.observeHomeWalls(userId).map { list -> list.map { it.toModel() } }
+
+    suspend fun upsertHomeWall(wall: HomeWallSegment): Result<Unit> {
+        return try {
+            dao.upsertHomeWall(wall.toEntity())
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteHomeWall(wallId: String): Result<Unit> {
+        return try {
+            dao.deleteHomeWall(wallId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // --- Home Furniture ---
 
     fun observeHomeFurniture(userId: String): Flow<List<PlacedFurniture>> =
         dao.observeHomeFurniture(userId).map { list -> list.map { it.toModel() } }
@@ -375,13 +582,86 @@ class LocalInkDreamsRepository(
         }
     }
 
+    // --- Sim Relationships & Family ---
+
+    fun observeSimRelationships(userId: String): Flow<List<SimNpcState>> =
+        dao.observeSimRelationships(userId).map { list -> list.map { it.toModel() } }
+
+    suspend fun upsertSimRelationship(sim: SimNpcState): Result<Unit> {
+        return try {
+            dao.upsertSimRelationship(sim.toEntity())
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // --- Inventory ---
+
+    fun observeInventory(userId: String): Flow<List<InventoryItem>> =
+        dao.observeInventory(userId).map { list -> list.map { it.toModel() } }
+
+    suspend fun addInventoryItem(
+        userId: String,
+        category: InventoryCategory,
+        refKey: String,
+        title: String,
+        value: Long
+    ): Result<Unit> {
+        return try {
+            val now = System.currentTimeMillis()
+            val existing = dao.getInventoryByRef(userId, refKey)
+            if (existing != null) {
+                dao.upsertInventoryItem(existing.copy(quantity = existing.quantity + 1))
+            } else {
+                dao.upsertInventoryItem(
+                    InventoryItemEntity(
+                        id = "inv_${now}_${UUID.randomUUID().toString().take(6)}",
+                        userId = userId,
+                        category = category.name,
+                        refKey = refKey,
+                        title = title.take(80),
+                        value = value.coerceAtLeast(10L),
+                        quantity = 1,
+                        createdAtMs = now
+                    )
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun consumeInventoryItem(item: InventoryItem): Result<Unit> {
+        return try {
+            if (item.quantity > 1) {
+                dao.upsertInventoryItem(item.copy(quantity = item.quantity - 1).toEntity())
+            } else {
+                dao.deleteInventoryItem(item.id)
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // --- Profile Updates ---
+
     suspend fun updateProfileFields(userId: String, fields: Map<String, Any>): Result<Unit> {
         return try {
             val current = dao.getProfile(userId)
-                ?: return Result.failure(IllegalStateException("Yazar profili bulunamadı."))
+                ?: return Result.failure(IllegalStateException("Sim profili bulunamadı."))
             val now = System.currentTimeMillis()
             val updated = current.copy(
                 money = (fields["money"] as? Number)?.toLong()?.coerceIn(0L, 100_000_000L) ?: current.money,
+                hunger = (fields["hunger"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.hunger,
                 energy = (fields["energy"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.energy,
                 inspiration = (fields["inspiration"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.inspiration,
                 hygiene = (fields["hygiene"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.hygiene,
@@ -389,10 +669,18 @@ class LocalInkDreamsRepository(
                 socialNeed = (fields["socialNeed"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.socialNeed,
                 reputation = (fields["reputation"] as? Number)?.toInt()?.coerceIn(0, 1_000_000) ?: current.reputation,
                 readers = (fields["readers"] as? Number)?.toInt()?.coerceIn(0, 100_000_000) ?: current.readers,
+                careerId = (fields["careerId"] as? String)?.take(40) ?: current.careerId,
+                careerLevel = (fields["careerLevel"] as? Number)?.toInt()?.coerceIn(1, 5) ?: current.careerLevel,
+                workProgress = (fields["workProgress"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.workProgress,
+                isWorking = (fields["isWorking"] as? Boolean) ?: current.isWorking,
+                aspiration = (fields["aspiration"] as? String)?.take(40) ?: current.aspiration,
+                personalityTraits = (fields["personalityTraits"] as? String)?.take(120) ?: current.personalityTraits,
                 ownedRing = (fields["ownedRing"] as? String)?.take(60) ?: current.ownedRing,
                 spouseName = (fields["spouseName"] as? String)?.take(50) ?: current.spouseName,
                 spouseUid = (fields["spouseUid"] as? String)?.take(128) ?: current.spouseUid,
                 weddingVenue = (fields["weddingVenue"] as? String)?.take(60) ?: current.weddingVenue,
+                childName = (fields["childName"] as? String)?.take(50) ?: current.childName,
+                childAgeStage = (fields["childAgeStage"] as? String)?.take(30) ?: current.childAgeStage,
                 homeFloorStyle = (fields["homeFloorStyle"] as? String)?.take(40) ?: current.homeFloorStyle,
                 homeWallStyle = (fields["homeWallStyle"] as? String)?.take(40) ?: current.homeWallStyle,
                 homeTier = (fields["homeTier"] as? Number)?.toInt()?.coerceIn(1, 3) ?: current.homeTier,
@@ -502,7 +790,7 @@ class LocalInkDreamsRepository(
                     id = msgId,
                     channelId = "moda_square",
                     senderId = senderId,
-                    senderName = senderName.trim().take(50).ifBlank { "Yazar" },
+                    senderName = senderName.trim().take(50).ifBlank { "Sim" },
                     text = trimmed,
                     messageKind = kind,
                     createdAtMs = now
@@ -521,17 +809,15 @@ class LocalInkDreamsRepository(
 
     private fun scheduleNpcChatReply(playerName: String, message: String) {
         backgroundScope.launch {
-            delay(1300L)
+            delay(1200L)
             val lower = message.lowercase()
             val (npcId, npcName, reply) = when {
-                lower.contains("kahve") || lower.contains("çay") || lower.contains("bahariye") ->
-                    Triple("npc_defne", "Defne Karahan", "$playerName, Bahariye'de pencere kenarında bir masa boşaldı; kalemini kap gel!")
-                lower.contains("kitap") || lower.contains("baskı") || lower.contains("roman") || lower.contains("taslak") ->
-                    Triple("npc_mert", "Mert Özdemir", "Harika ilerliyor $playerName! Taslağını tamamladığında Cağaloğlu'nda kapağına mutlaka bakalım.")
-                lower.contains("galata") || lower.contains("sahaf") || lower.contains("vapur") ->
-                    Triple("npc_caner", "Caner Demirtaş", "Vapur iskelesinden Galata'ya geçerken Aslıhan Sahaflar'a uğramayı unutma $playerName.")
+                lower.contains("kahve") || lower.contains("kafe") ->
+                    Triple("npc_defne", "Defne Karahan", "$playerName, Moda Kafe'de masam boş; gel bir kahve içelim!")
+                lower.contains("iş") || lower.contains("terfi") || lower.contains("kariyer") ->
+                    Triple("npc_mert", "Mert Özdemir", "Harika gidiyor $playerName! Kariyer Merkezi'nde sıkı çalışınca terfi çabuk geliyor.")
                 else ->
-                    Triple("npc_zeynep", "Zeynep Arslan", "Hoş sohbetler $playerName! Moda sokaklarında bugün ilham çok yüksek.")
+                    Triple("npc_zeynep", "Zeynep Arslan", "Merhaba $playerName! Bugün Sahil Parkı'nda hava harika.")
             }
             val now = System.currentTimeMillis()
             dao.insertChatMessage(
@@ -548,7 +834,7 @@ class LocalInkDreamsRepository(
         }
     }
 
-    // --- Social Events (Friends, Coffee, Marriage) ---
+    // --- Social Events ---
 
     fun observeSocialEvents(userId: String): Flow<List<SocialEvent>> =
         dao.observeSocialEvents(userId).map { list -> list.map { it.toModel() } }
@@ -564,15 +850,15 @@ class LocalInkDreamsRepository(
         note: String = ""
     ): Result<Unit> {
         return try {
-            require(toUid.isNotBlank() && toUid != fromUid) { "Geçerli bir yazar seçmelisin." }
+            require(toUid.isNotBlank() && toUid != fromUid) { "Geçerli bir Sim seçmelisin." }
             val now = System.currentTimeMillis()
             val evId = "ev_${now}_${UUID.randomUUID().toString().take(6)}"
             val event = SocialEventEntity(
                 id = evId,
                 fromUid = fromUid,
-                fromName = fromName.trim().take(50).ifBlank { "Yazar" },
+                fromName = fromName.trim().take(50).ifBlank { "Sim" },
                 toUid = toUid,
-                toName = toName.trim().take(50).ifBlank { "Yazar" },
+                toName = toName.trim().take(50).ifBlank { "Sim" },
                 eventType = eventType,
                 status = "PENDING",
                 ringName = ringName.take(60),
@@ -582,7 +868,6 @@ class LocalInkDreamsRepository(
                 updatedAtMs = now
             )
             dao.upsertSocialEvent(event)
-
             if (toUid.startsWith("npc_")) {
                 scheduleNpcSocialResponse(event)
             }
@@ -596,67 +881,19 @@ class LocalInkDreamsRepository(
 
     private fun scheduleNpcSocialResponse(ev: SocialEventEntity) {
         backgroundScope.launch {
-            delay(1400L)
+            delay(1000L)
             val now = System.currentTimeMillis()
             dao.upsertSocialEvent(ev.copy(status = "ACCEPTED", updatedAtMs = now))
-
-            when (ev.eventType) {
-                "FRIEND_REQUEST" -> {
-                    dao.insertChatMessage(
-                        ChatMessageEntity(
-                            id = "npc_soc_${now}_${UUID.randomUUID().toString().take(4)}",
-                            channelId = "moda_square",
-                            senderId = ev.toUid,
-                            senderName = ev.toName,
-                            text = "${ev.fromName} ile artık edebiyat dostuyuz! Moda'da buluşalım.",
-                            messageKind = "CHAT",
-                            createdAtMs = now
-                        )
-                    )
-                }
-                "COFFEE_GIFT" -> {
-                    dao.insertChatMessage(
-                        ChatMessageEntity(
-                            id = "npc_soc_${now}_${UUID.randomUUID().toString().take(4)}",
-                            channelId = "moda_square",
-                            senderId = ev.toUid,
-                            senderName = ev.toName,
-                            text = "Kahve için çok teşekkürler ${ev.fromName}! ☕ İlhamım yerine geldi.",
-                            messageKind = "COFFEE",
-                            createdAtMs = now
-                        )
-                    )
-                }
-                "MARRIAGE_PROPOSAL" -> {
-                    val profile = dao.getProfile(ev.fromUid)
-                    if (profile != null && profile.spouseName.isBlank()) {
-                        dao.upsertProfile(
-                            profile.copy(
-                                spouseName = ev.toName,
-                                spouseUid = ev.toUid,
-                                weddingVenue = ev.venueName,
-                                reputation = profile.reputation + 15,
-                                updatedAtMs = now
-                            )
-                        )
-                    }
-                    dao.getPresence(ev.toUid)?.let { npcPresence ->
-                        dao.upsertPresence(
-                            npcPresence.copy(
-                                spouseName = ev.fromName,
-                                updatedAtMs = now
-                            )
-                        )
-                    }
-                    dao.insertChatMessage(
-                        ChatMessageEntity(
-                            id = "npc_wed_${now}_${UUID.randomUUID().toString().take(4)}",
-                            channelId = "moda_square",
-                            senderId = ev.toUid,
-                            senderName = ev.toName,
-                            text = "Evet! ${ev.fromName} ile ${ev.venueName} önünde hayatlarımızı birleştirdik! 💍💐",
-                            messageKind = "WEDDING",
-                            createdAtMs = now
+            if (ev.eventType == "MARRIAGE_PROPOSAL") {
+                val profile = dao.getProfile(ev.fromUid)
+                if (profile != null && profile.spouseName.isBlank()) {
+                    dao.upsertProfile(
+                        profile.copy(
+                            spouseName = ev.toName,
+                            spouseUid = ev.toUid,
+                            weddingVenue = ev.venueName,
+                            reputation = profile.reputation + 15,
+                            updatedAtMs = now
                         )
                     )
                 }

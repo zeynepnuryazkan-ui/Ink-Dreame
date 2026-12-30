@@ -26,8 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,12 +39,15 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,16 +66,21 @@ import com.example.data.model.OUTFIT_COLORS
 import com.example.data.model.OUTFIT_STYLES
 import com.example.data.model.PlayerProfile
 import com.example.data.model.SKIN_TONES
+import com.example.data.model.SimAspiration
+import com.example.data.model.SimCareer
+import com.example.data.model.SimTrait
+import com.example.ui.gl.CharacterCreatorGLView
+import com.example.ui.gl.SimAppearanceParams
 import com.example.ui.theme.BrassGold
-import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkNavy
+import com.example.ui.theme.MarmaraTeal
+import com.example.ui.theme.ModaSage
 import com.example.ui.theme.ParchmentBorder
 import com.example.ui.theme.ParchmentLight
 import com.example.ui.theme.ParchmentWarm
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Terracotta
-import com.example.ui.world.CharacterPreviewCanvas
 import com.example.ui.world.parseHexColor
 
 @Composable
@@ -82,15 +92,47 @@ fun CharacterCreatorScreen(
     onCreateProfile: (PlayerProfile) -> Unit
 ) {
     var fullName by remember { mutableStateOf(initialDisplayName.ifBlank { "Elif Yılmaz" }.take(40)) }
-    var penName by remember { mutableStateOf(fullName.split(" ").firstOrNull().orEmpty().ifBlank { "E. Marmara" }) }
+    var penName by remember { mutableStateOf(fullName.split(" ").firstOrNull().orEmpty().ifBlank { "Elif" }) }
     var background by remember { mutableStateOf(LiteraryBackground.ROMANCI) }
+    var aspiration by remember { mutableStateOf(SimAspiration.SOULMATE) }
+    var career by remember { mutableStateOf(SimCareer.WRITER) }
+    var selectedTraits by remember {
+        mutableStateOf(listOf(SimTrait.CREATIVE, SimTrait.SOCIAL_BUTTERFLY, SimTrait.ROMANTIC))
+    }
+
     var skinTone by remember { mutableStateOf(SKIN_TONES[1]) }
     var hairStyle by remember { mutableStateOf("WAVY") }
     var hairColor by remember { mutableStateOf(HAIR_COLORS[1]) }
-    var eyeColor by remember { mutableStateOf(EYE_COLORS[0]) }
+    var eyeColor by remember { mutableStateOf(EYE_COLORS[2]) }
     var outfitStyle by remember { mutableStateOf("TRENCH") }
     var outfitColor by remember { mutableStateOf(OUTFIT_COLORS[0]) }
-    var glassesOn by remember { mutableStateOf(true) }
+    var glassesOn by remember { mutableStateOf(false) }
+
+    // 3D Anatomical Body & Face Sliders
+    var bodyHeight by remember { mutableFloatStateOf(1.0f) }
+    var bodyBuild by remember { mutableFloatStateOf(1.0f) }
+    var shoulderWidth by remember { mutableFloatStateOf(1.0f) }
+    var faceRoundness by remember { mutableFloatStateOf(1.0f) }
+    var closeupFace by remember { mutableStateOf(false) }
+
+    val appearance = remember(
+        skinTone, hairStyle, hairColor, eyeColor, outfitStyle, outfitColor,
+        glassesOn, bodyHeight, bodyBuild, shoulderWidth, faceRoundness
+    ) {
+        SimAppearanceParams(
+            skinTone = skinTone,
+            hairStyle = hairStyle,
+            hairColor = hairColor,
+            eyeColor = eyeColor,
+            outfitStyle = outfitStyle,
+            outfitColor = outfitColor,
+            glassesOn = glassesOn,
+            bodyHeight = bodyHeight,
+            bodyBuild = bodyBuild,
+            shoulderWidth = shoulderWidth,
+            faceRoundness = faceRoundness
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -100,37 +142,65 @@ fun CharacterCreatorScreen(
             .windowInsetsPadding(WindowInsets.navigationBars),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Header + Rotatable 3D Character Preview
+        // Real OpenGL ES 3D Character Studio Preview
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(265.dp)
+                .height(275.dp)
         ) {
-            CharacterPreviewCanvas(
-                skinToneHex = skinTone,
-                hairStyle = hairStyle,
-                hairColorHex = hairColor,
-                eyeColorHex = eyeColor,
-                outfitStyle = outfitStyle,
-                outfitColorHex = outfitColor,
-                glassesOn = glassesOn
+            CharacterCreatorGLView(
+                appearance = appearance,
+                closeupFace = closeupFace,
+                modifier = Modifier.fillMaxSize()
             )
 
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(16.dp)
+                    .padding(14.dp)
             ) {
                 Text(
-                    text = "Karakterini Oluştur",
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = "3D Sim Stüdyosu",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
                     color = InkNavy
                 )
                 Text(
-                    text = "Moda'da yeni bir yazarlık hikâyesi başlıyor.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Beden, yüz, kişilik ve hayatını tasarla.",
+                    style = MaterialTheme.typography.labelMedium,
                     color = InkNavy.copy(alpha = 0.78f)
                 )
+            }
+
+            // Face Closeup vs Full Body camera toggle
+            Surface(
+                onClick = { closeupFace = !closeupFace },
+                shape = RoundedCornerShape(50),
+                color = InkNavy.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(14.dp)
+                    .height(48.dp)
+                    .testTag("creator_camera_toggle")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (closeupFace) Icons.Rounded.AccessibilityNew else Icons.Rounded.Face,
+                        contentDescription = null,
+                        tint = BrassGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (closeupFace) "Tam Boy" else "Yüz Yakın",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ParchmentLight
+                    )
+                }
             }
 
             Surface(
@@ -138,24 +208,15 @@ fun CharacterCreatorScreen(
                 color = InkNavy.copy(alpha = 0.78f),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.RotateRight,
-                        contentDescription = null,
-                        tint = BrassGold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Icon(Icons.Rounded.RotateRight, contentDescription = null, tint = BrassGold, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Döndürmek için sürükle",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ParchmentLight
-                    )
+                    Text("360° döndürmek için karakteri sürükle", style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
                 }
             }
         }
@@ -165,9 +226,9 @@ fun CharacterCreatorScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .widthIn(max = 600.dp)
+                .widthIn(max = 620.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,7 +245,7 @@ fun CharacterCreatorScreen(
                 OutlinedTextField(
                     value = penName,
                     onValueChange = { if (it.length <= 50) penName = it },
-                    label = { Text("Yazar Adı") },
+                    label = { Text("Görünen Ad") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -193,50 +254,94 @@ fun CharacterCreatorScreen(
                 )
             }
 
-            // Literary Background
-            SectionTitle("Edebi Geçmiş")
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LiteraryBackground.entries.forEach { bg ->
-                    val selected = background == bg
+            // 3D Body & Facial Proportions
+            SectionTitle("3D Vücut & Yüz Ölçüleri")
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, ParchmentBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MorphSlider("Boy", bodyHeight, 0.88f..1.14f) { bodyHeight = it }
+                    MorphSlider("Vücut Yapısı", bodyBuild, 0.82f..1.25f) { bodyBuild = it }
+                    MorphSlider("Omuz Genişliği", shoulderWidth, 0.86f..1.22f) { shoulderWidth = it }
+                    MorphSlider("Yüz Hatları", faceRoundness, 0.86f..1.18f) { faceRoundness = it }
+                }
+            }
+
+            // Personality Traits (Pick up to 3)
+            SectionTitle("Kişilik Özellikleri (${selectedTraits.size}/3)")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
+                SimTrait.entries.forEach { trait ->
+                    val isSel = selectedTraits.contains(trait)
+                    FilterChip(
+                        selected = isSel,
+                        onClick = {
+                            selectedTraits = when {
+                                isSel && selectedTraits.size > 1 -> selectedTraits - trait
+                                !isSel && selectedTraits.size < 3 -> selectedTraits + trait
+                                !isSel -> selectedTraits.drop(1) + trait
+                                else -> selectedTraits
+                            }
+                        },
+                        label = { Text(trait.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = parseHexColor(trait.hex, ModaSage),
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+            Text(
+                text = selectedTraits.joinToString(" • ") { "${it.label}: ${it.description}" },
+                style = MaterialTheme.typography.labelSmall,
+                color = InkMuted
+            )
+
+            // Life Aspiration & Career
+            SectionTitle("Hayat Amacı & Başlangıç Kariyeri")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
+                SimAspiration.entries.forEach { asp ->
+                    val isSel = aspiration == asp
                     Surface(
-                        onClick = { background = bg },
+                        onClick = { aspiration = asp },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (selected) Terracotta.copy(alpha = 0.1f) else SurfaceWhite,
-                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Terracotta else ParchmentBorder),
-                        modifier = Modifier.fillMaxWidth()
+                        color = if (isSel) Terracotta.copy(alpha = 0.12f) else SurfaceWhite,
+                        border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) Terracotta else ParchmentBorder),
+                        modifier = Modifier.width(190.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = bg.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontFamily = EditorialSerif,
-                                    color = InkNavy
-                                )
-                                Text(
-                                    text = bg.description,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InkMuted
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "${bg.startMoney} ₺",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Terracotta
-                                )
-                                Text(
-                                    text = "+${bg.qualityBonus} kalite",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InkMuted
-                                )
-                            }
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(asp.label, style = MaterialTheme.typography.titleSmall, color = InkNavy)
+                            Text(asp.subtitle, style = MaterialTheme.typography.labelSmall, color = InkMuted, maxLines = 2)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(asp.bonusHint, style = MaterialTheme.typography.labelSmall, color = Terracotta, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
+                SimCareer.entries.forEach { c ->
+                    val isSel = career == c
+                    FilterChip(
+                        selected = isSel,
+                        onClick = { career = c },
+                        label = { Text("${c.title} (${c.baseSalary}₺)") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MarmaraTeal,
+                            selectedLabelColor = Color.White
+                        )
+                    )
                 }
             }
 
@@ -301,8 +406,8 @@ fun CharacterCreatorScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("Edebiyatçı Gözlüğü", style = MaterialTheme.typography.titleSmall, color = InkNavy)
-                        Text("Yuvarlak pirinç çerçeve", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                        Text("Pirinç Çerçeve Gözlük", style = MaterialTheme.typography.titleSmall, color = InkNavy)
+                        Text("Karakter yüzünde 3D gözlük takar", style = MaterialTheme.typography.labelSmall, color = InkMuted)
                     }
                     Switch(checked = glassesOn, onCheckedChange = { glassesOn = it })
                 }
@@ -336,16 +441,28 @@ fun CharacterCreatorScreen(
                         val profile = PlayerProfile(
                             userId = currentUserId,
                             fullName = fullName.trim().ifBlank { "Elif Yılmaz" },
-                            penName = penName.trim().ifBlank { fullName.trim().ifBlank { "E. Marmara" } },
+                            penName = penName.trim().ifBlank { fullName.trim().ifBlank { "Elif" } },
                             background = background.name,
+                            aspiration = aspiration.name,
+                            personalityTraits = selectedTraits.joinToString(",") { it.name },
+                            careerId = career.name,
+                            careerLevel = 1,
                             money = background.startMoney,
-                            energy = 95,
-                            inspiration = 85,
+                            hunger = 90,
+                            energy = 94,
+                            inspiration = 84,
+                            hygiene = 90,
+                            funNeed = 82,
+                            socialNeed = 80,
                             reputation = background.startReputation,
                             readers = 30,
-                            posX = -16.0,
-                            posZ = -5.5,
+                            posX = 0.0,
+                            posZ = 5.5,
                             facing = 0.0,
+                            bodyHeight = bodyHeight,
+                            bodyBuild = bodyBuild,
+                            shoulderWidth = shoulderWidth,
+                            faceRoundness = faceRoundness,
                             skinTone = skinTone,
                             hairStyle = hairStyle,
                             hairColor = hairColor,
@@ -373,7 +490,7 @@ fun CharacterCreatorScreen(
                         )
                     } else {
                         Text(
-                            text = "Moda'da Hayata Başla",
+                            text = "3D Yaşamı Başlat",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -383,6 +500,26 @@ fun CharacterCreatorScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MorphSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = InkNavy, modifier = Modifier.width(106.dp))
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = Terracotta, activeTrackColor = Terracotta),
+            modifier = Modifier.weight(1f)
+        )
+        Text("${((value - 1f) * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = InkMuted, modifier = Modifier.width(38.dp))
     }
 }
 
