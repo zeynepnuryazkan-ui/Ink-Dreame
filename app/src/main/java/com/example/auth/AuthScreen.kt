@@ -63,6 +63,10 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.theme.BrassGold
@@ -76,6 +80,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -165,19 +170,71 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val authResult = Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                if (authResult.user != null || Firebase.auth.currentUser != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Google hesabı doğrulandı ancak oturum başlatılamadı. Tekrar deneyin.")
+                }
             } else {
                 onAuthError("Beklenmeyen kimlik doğrulama türü.")
             }
         } catch (e: GetCredentialCancellationException) {
+            val detail = listOfNotNull(e.errorMessage?.toString(), e.message).joinToString(" ").lowercase()
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val isSystemFailure = detail.contains("reauth") ||
+                detail.contains("developer") ||
+                detail.contains("16") ||
+                detail.contains("10") ||
+                detail.contains("12500") ||
+                detail.contains("mismatch") ||
+                detail.contains("failed") ||
+                detail.contains("network")
+            if (isSystemFailure) {
+                onAuthError(mapGoogleSignInError(e))
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Giriş başarısız oldu.")
+            onAuthError(mapGoogleSignInError(e))
+        }
+    }
+}
+
+private fun mapGoogleSignInError(e: Exception): String {
+    val raw = listOfNotNull(
+        (e as? GetCredentialException)?.errorMessage?.toString(),
+        e.localizedMessage,
+        e.message
+    ).joinToString(" ").lowercase()
+
+    return when (e) {
+        is NoCredentialException ->
+            "Google hesabı doğrulanamadı (cihazda uygun oturum yok veya APK imzası/SHA-1 Firebase ile uyuşmuyor)."
+        is GetCredentialProviderConfigurationException ->
+            "Google Play Hizmetleri kimlik sağlayıcısı yapılandırılamadı. Play Hizmetleri'ni güncelleyip deneyin."
+        is GetCredentialInterruptedException ->
+            "Google girişi kesintiye uğradı. Lütfen tekrar deneyin."
+        is FirebaseAuthException -> when (e.errorCode) {
+            "ERROR_OPERATION_NOT_ALLOWED" ->
+                "Firebase Konsolu'nda Google ile giriş yöntemi henüz etkinleştirilmemiş."
+            "ERROR_INVALID_CREDENTIAL" ->
+                "Google kimlik jetonu doğrulanamadı. APK imza (SHA-1) ve Web İstemci Kimliği ayarlarını kontrol edin."
+            "ERROR_NETWORK_REQUEST_FAILED" ->
+                "İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin."
+            else -> e.localizedMessage ?: "Firebase giriş hatası (${e.errorCode})."
+        }
+        else -> when {
+            raw.contains("reauth") || raw.contains("developer") || raw.contains("10") || raw.contains("16") || raw.contains("12500") ->
+                "Google giriş doğrulaması reddedildi (SHA-1 / OAuth istemci uyuşmazlığı). Güncel APK ile tekrar deneyin."
+            raw.contains("network") || raw.contains("7") || raw.contains("timeout") ->
+                "Ağ zaman aşımı oluştu. İnternet bağlantınızı kontrol edip tekrar deneyin."
+            else -> e.localizedMessage ?: "Google ile giriş başarısız oldu."
         }
     }
 }
