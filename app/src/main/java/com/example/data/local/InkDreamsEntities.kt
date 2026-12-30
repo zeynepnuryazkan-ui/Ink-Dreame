@@ -4,7 +4,11 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.data.model.ChatMessage
+import com.example.data.model.FurnitureKind
+import com.example.data.model.HomeFloorStyle
+import com.example.data.model.HomeWallStyle
 import com.example.data.model.Manuscript
+import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
 import com.example.data.model.ShowcaseBook
@@ -39,6 +43,9 @@ data class PlayerProfileEntity(
     val money: Long,
     val energy: Int,
     val inspiration: Int,
+    val hygiene: Int,
+    val funNeed: Int,
+    val socialNeed: Int,
     val reputation: Int,
     val readers: Int,
     val posX: Double,
@@ -55,6 +62,9 @@ data class PlayerProfileEntity(
     val spouseName: String,
     val spouseUid: String,
     val weddingVenue: String,
+    val homeFloorStyle: String,
+    val homeWallStyle: String,
+    val homeTier: Int,
     val lastSeenMs: Long,
     val createdAtMs: Long,
     val updatedAtMs: Long
@@ -68,6 +78,9 @@ data class PlayerProfileEntity(
         money = money,
         energy = energy,
         inspiration = inspiration,
+        hygiene = hygiene,
+        funNeed = funNeed,
+        socialNeed = socialNeed,
         reputation = reputation,
         readers = readers,
         posX = posX,
@@ -84,6 +97,9 @@ data class PlayerProfileEntity(
         spouseName = spouseName,
         spouseUid = spouseUid,
         weddingVenue = weddingVenue,
+        homeFloorStyle = homeFloorStyle,
+        homeWallStyle = homeWallStyle,
+        homeTier = homeTier,
         lastSeenMs = lastSeenMs,
         createdAtMs = createdAtMs,
         updatedAtMs = updatedAtMs
@@ -98,6 +114,9 @@ fun PlayerProfile.toEntity(now: Long = System.currentTimeMillis()): PlayerProfil
     money = money,
     energy = energy,
     inspiration = inspiration,
+    hygiene = hygiene,
+    funNeed = funNeed,
+    socialNeed = socialNeed,
     reputation = reputation,
     readers = readers,
     posX = posX,
@@ -114,9 +133,45 @@ fun PlayerProfile.toEntity(now: Long = System.currentTimeMillis()): PlayerProfil
     spouseName = spouseName,
     spouseUid = spouseUid,
     weddingVenue = weddingVenue,
+    homeFloorStyle = homeFloorStyle.ifBlank { HomeFloorStyle.OAK_PARQUET.name },
+    homeWallStyle = homeWallStyle.ifBlank { HomeWallStyle.WARM_PLASTER.name },
+    homeTier = homeTier.coerceIn(1, 3),
     lastSeenMs = if (lastSeenMs > 0L) lastSeenMs else now,
     createdAtMs = if (createdAtMs > 0L) createdAtMs else now,
     updatedAtMs = now
+)
+
+@Entity(
+    tableName = "home_furniture",
+    indices = [Index(value = ["userId"])]
+)
+data class HomeFurnitureEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val kind: String,
+    val gridX: Int,
+    val gridZ: Int,
+    val rotationQuarter: Int,
+    val createdAtMs: Long
+) {
+    fun toModel(): PlacedFurniture = PlacedFurniture(
+        id = id,
+        userId = userId,
+        kind = FurnitureKind.entries.firstOrNull { it.name == kind } ?: FurnitureKind.DESK,
+        gridX = gridX,
+        gridZ = gridZ,
+        rotationQuarter = rotationQuarter
+    )
+}
+
+fun PlacedFurniture.toEntity(now: Long = System.currentTimeMillis()): HomeFurnitureEntity = HomeFurnitureEntity(
+    id = id,
+    userId = userId,
+    kind = kind.name,
+    gridX = gridX,
+    gridZ = gridZ,
+    rotationQuarter = rotationQuarter % 4,
+    createdAtMs = now
 )
 
 @Entity(

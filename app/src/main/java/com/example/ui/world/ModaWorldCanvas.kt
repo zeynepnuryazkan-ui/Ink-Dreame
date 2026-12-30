@@ -17,14 +17,21 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import com.example.data.model.HOME_LOT_CENTER_X
+import com.example.data.model.HOME_LOT_CENTER_Z
 import com.example.data.model.PedestrianState
+import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
+import com.example.data.model.SimMood
 import com.example.data.model.TimeMood
 import com.example.data.model.VehicleState
 import com.example.data.model.VenueId
+import com.example.data.model.homeGridToWorld
+import com.example.data.model.worldToHomeGrid
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 @Composable
@@ -37,6 +44,10 @@ fun ModaWorldCanvas(
     isSprinting: Boolean,
     isSeated: Boolean,
     typingPulse: Float,
+    simMood: SimMood,
+    isBuildMode: Boolean,
+    selectedFurnitureId: String?,
+    placedFurniture: List<PlacedFurniture>,
     cameraYaw: Float,
     cameraZoom: Float,
     timeSec: Float,
@@ -47,6 +58,9 @@ fun ModaWorldCanvas(
     nearestVenue: VenueId?,
     gpsTarget: VenueId?,
     onGroundTap: (Float, Float) -> Unit,
+    onNpcTap: (PlayerPresence) -> Unit,
+    onFurnitureTap: (PlacedFurniture) -> Unit,
+    onHomeGridTap: (Int, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val labelPaint = remember {
@@ -62,25 +76,81 @@ fun ModaWorldCanvas(
         }
     }
 
+    val occupiedTiles = remember(placedFurniture) {
+        placedFurniture.map { it.gridX to it.gridZ }.toSet()
+    }
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(cameraYaw, cameraZoom, playerX, playerZ, isSeated) {
+            .pointerInput(
+                cameraYaw, cameraZoom, playerX, playerZ, isSeated,
+                isBuildMode, onlinePlayers, placedFurniture
+            ) {
                 detectTapGestures { tapOffset ->
-                    if (isSeated) return@detectTapGestures
+                    if (isSeated && !isBuildMode) return@detectTapGestures
+                    val targetX = if (isBuildMode) HOME_LOT_CENTER_X else playerX
+                    val targetZ = if (isBuildMode) HOME_LOT_CENTER_Z else playerZ
+                    val camDist = when {
+                        isBuildMode -> 19.5f
+                        else -> (31f / cameraZoom).coerceIn(15f, 50f)
+                    }
+                    val camPitch = if (isBuildMode) 0.72f else 0.58f
                     val cam = Camera3D(
-                        targetX = playerX,
-                        targetY = 1.6f,
-                        targetZ = playerZ,
+                        targetX = targetX,
+                        targetY = if (isBuildMode) 0.8f else 1.4f,
+                        targetZ = targetZ,
                         yaw = cameraYaw,
-                        pitch = 0.58f,
-                        distance = (32f / cameraZoom).coerceIn(15f, 50f),
+                        pitch = camPitch,
+                        distance = camDist,
                         width = size.width.toFloat(),
                         height = size.height.toFloat()
                     )
-                    cam.screenToGround(tapOffset.x, tapOffset.y)?.let { (gx, gz) ->
-                        onGroundTap(gx, gz)
+                    val ground = cam.screenToGround(tapOffset.x, tapOffset.y) ?: return@detectTapGestures
+                    val (gx, gz) = ground
+
+                    if (isBuildMode) {
+                        val tappedItem = placedFurniture.minByOrNull { item ->
+                            val (ix, iz) = homeGridToWorld(item.gridX, item.gridZ)
+                            hypot(gx - ix, gz - iz)
+                        }?.takeIf { item ->
+                            val (ix, iz) = homeGridToWorld(item.gridX, item.gridZ)
+                            hypot(gx - ix, gz - iz) < 1.25f
+                        }
+                        if (tappedItem != null) {
+                            onFurnitureTap(tappedItem)
+                            return@detectTapGestures
+                        }
+                        worldToHomeGrid(gx, gz)?.let { (tileX, tileZ) ->
+                            onHomeGridTap(tileX, tileZ)
+                        }
+                        return@detectTapGestures
                     }
+
+                    // Live mode: check NPC tap first
+                    val tappedNpc = onlinePlayers
+                        .filter { it.userId != profile.userId }
+                        .minByOrNull { hypot(gx - it.posX.toFloat(), gz - it.posZ.toFloat()) }
+                        ?.takeIf { hypot(gx - it.posX.toFloat(), gz - it.posZ.toFloat()) < 2.2f }
+                    if (tappedNpc != null) {
+                        onNpcTap(tappedNpc)
+                        return@detectTapGestures
+                    }
+
+                    // Check placed furniture tap inside home lot
+                    val tappedFurniture = placedFurniture.minByOrNull { item ->
+                        val (ix, iz) = homeGridToWorld(item.gridX, item.gridZ)
+                        hypot(gx - ix, gz - iz)
+                    }?.takeIf { item ->
+                        val (ix, iz) = homeGridToWorld(item.gridX, item.gridZ)
+                        hypot(gx - ix, gz - iz) < 1.35f
+                    }
+                    if (tappedFurniture != null) {
+                        onFurnitureTap(tappedFurniture)
+                        return@detectTapGestures
+                    }
+
+                    onGroundTap(gx, gz)
                 }
             }
     ) {
@@ -89,15 +159,25 @@ fun ModaWorldCanvas(
 
         drawSkyAndAtmosphere(timeMood = timeMood, width = w, height = h)
 
-        val camDist = if (isSeated) 10.5f else (31f / cameraZoom).coerceIn(15f, 50f)
-        val camPitch = if (isSeated) 0.40f else 0.58f
-        val camYaw = if (isSeated) cameraYaw + 0.55f else cameraYaw
-        val camTargetY = if (isSeated) 1.5f else 1.4f
+        val camDist = when {
+            isBuildMode -> 19.5f
+            isSeated -> 10.5f
+            else -> (31f / cameraZoom).coerceIn(15f, 50f)
+        }
+        val camPitch = when {
+            isBuildMode -> 0.72f
+            isSeated -> 0.40f
+            else -> 0.58f
+        }
+        val camYaw = if (isSeated && !isBuildMode) cameraYaw + 0.55f else cameraYaw
+        val camTargetX = if (isBuildMode) HOME_LOT_CENTER_X else playerX
+        val camTargetY = if (isBuildMode) 0.8f else if (isSeated) 1.5f else 1.4f
+        val camTargetZ = if (isBuildMode) HOME_LOT_CENTER_Z else playerZ
 
         val cam = Camera3D(
-            targetX = playerX,
+            targetX = camTargetX,
             targetY = camTargetY,
-            targetZ = playerZ,
+            targetZ = camTargetZ,
             yaw = camYaw,
             pitch = camPitch,
             distance = camDist,
@@ -107,7 +187,18 @@ fun ModaWorldCanvas(
 
         drawCityGroundAndRoads(cam = cam, timeMood = timeMood, timeSec = timeSec)
 
-        if (gpsTarget != null && !isSeated) {
+        // Draw walkable Sims-4 open house floor & grid directly on ground plane
+        drawBuildableHomeLot(
+            cam = cam,
+            profile = profile,
+            isBuildMode = isBuildMode,
+            occupiedTiles = occupiedTiles,
+            timeMood = timeMood,
+            timeSec = timeSec,
+            labelPaint = labelPaint
+        )
+
+        if (gpsTarget != null && !isSeated && !isBuildMode) {
             drawGpsRouteOnGround(cam, playerX, playerZ, gpsTarget, timeSec)
         }
 
@@ -117,13 +208,29 @@ fun ModaWorldCanvas(
             items.add(RenderItem(p.depth, draw))
         }
 
-        // Distant perimeter skyline apartments for big-city GTA feel
+        // Distant perimeter skyline apartments
         addDepthItem(0f, 5f, -45f) {
             drawDistrictSkylineBackdrop(cam, timeMood)
         }
 
-        // All 16 venues across the 4 Istanbul districts
+        // Placed home furniture items (depth-sorted with the player!)
+        for (item in placedFurniture) {
+            val (fx, fz) = homeGridToWorld(item.gridX, item.gridZ)
+            val isSel = selectedFurnitureId == item.id
+            addDepthItem(fx, 0.7f, fz) {
+                drawPlacedFurniture3D(
+                    cam = cam,
+                    item = item,
+                    isSelected = isSel,
+                    timeMood = timeMood,
+                    timeSec = timeSec
+                )
+            }
+        }
+
+        // All public city venues (STUDIO is rendered via drawBuildableHomeLot above)
         for (venue in VenueId.entries) {
+            if (venue == VenueId.STUDIO) continue
             val isNearest = nearestVenue == venue
             val isGps = gpsTarget == venue
             addDepthItem(venue.x, 1.5f, venue.z) {
@@ -139,7 +246,6 @@ fun ModaWorldCanvas(
                 )
             }
 
-            // Entrance glow ring
             val doorZ = if (venue == VenueId.PIER || venue == VenueId.FERRY_TERMINAL) venue.z - 2f else venue.z + venue.depth * 0.5f + 1.8f
             val doorP = cam.project(venue.x, 0.05f, doorZ)
             if (doorP != null) {
@@ -198,7 +304,7 @@ fun ModaWorldCanvas(
 
         // Trees across all 4 districts
         val treeCoords = listOf(
-            -48f to -14f, -31f to -14f, -15f to -14f, 22f to -13f, 40f to -13f,
+            -48f to -14f, -32.5f to -14f, -14.8f to -14f, 22f to -13f, 40f to -13f,
             -48f to 4f, -30f to 6f, -44f to 11f, -32f to 11f, 22f to 5f, 22f to 11f,
             -38f to -30f, -4f to -30f, 14f to -31f, 42f to -30f, 52f to 10f
         )
@@ -208,14 +314,14 @@ fun ModaWorldCanvas(
             }
         }
 
-        // Moving Istanbul vehicles (taxis, red nostalgic tram, delivery van, Marmara vapuru)
+        // Moving Istanbul vehicles
         for (v in vehicles) {
             addDepthItem(v.x, 1.0f, v.z) {
                 drawVehicle3D(cam, v, timeMood, timeSec)
             }
         }
 
-        // Street lamps with glowing amber halos along coast & avenues
+        // Street lamps
         val lamps = listOf(
             -42f to 12.6f, -20f to 12.6f, -6f to 12.6f, 10f to 12.6f, 26f to 12.6f, 44f to 12.6f,
             -30f to -18.2f, -4f to -18.2f, 16f to -18.2f, 36f to -18.2f
@@ -263,7 +369,7 @@ fun ModaWorldCanvas(
             }
         }
 
-        // Real online authors from Firestore
+        // Local Istanbul NPC authors
         for (other in onlinePlayers) {
             if (other.userId == profile.userId) continue
             addDepthItem(other.posX.toFloat(), 1.0f, other.posZ.toFloat()) {
@@ -290,28 +396,37 @@ fun ModaWorldCanvas(
             }
         }
 
-        // Player character
-        addDepthItem(playerX, 1.0f, playerZ) {
-            drawWorldHuman3D(
-                cam = cam,
-                x = playerX,
-                z = playerZ,
-                facing = playerFacing,
-                skinColor = parseHexColor(profile.skinTone, Color(0xFFE4B896)),
-                hairStyle = profile.hairStyle,
-                hairColor = parseHexColor(profile.hairColor, Color(0xFF2C1E1A)),
-                outfitColor = parseHexColor(profile.outfitColor, Color(0xFFA84A35)),
-                glassesOn = profile.glassesOn,
-                walkPhase = timeSec * (if (isSprinting) 14f else 9f),
-                isMoving = isMoving,
-                isSprinting = isSprinting && isMoving,
-                isSeated = isSeated,
-                typingPulse = typingPulse,
-                nameLabel = profile.penName.ifBlank { "Sen" },
-                spouseBadge = profile.spouseName.takeIf { it.isNotBlank() },
-                isSelf = true,
-                labelPaint = labelPaint
-            )
+        // Player character + floating Sims 4 Plumbob
+        if (!isBuildMode) {
+            addDepthItem(playerX, 1.0f, playerZ) {
+                drawWorldHuman3D(
+                    cam = cam,
+                    x = playerX,
+                    z = playerZ,
+                    facing = playerFacing,
+                    skinColor = parseHexColor(profile.skinTone, Color(0xFFE4B896)),
+                    hairStyle = profile.hairStyle,
+                    hairColor = parseHexColor(profile.hairColor, Color(0xFF2C1E1A)),
+                    outfitColor = parseHexColor(profile.outfitColor, Color(0xFFA84A35)),
+                    glassesOn = profile.glassesOn,
+                    walkPhase = timeSec * (if (isSprinting) 14f else 9f),
+                    isMoving = isMoving,
+                    isSprinting = isSprinting && isMoving,
+                    isSeated = isSeated,
+                    typingPulse = typingPulse,
+                    nameLabel = profile.penName.ifBlank { "Sen" },
+                    spouseBadge = profile.spouseName.takeIf { it.isNotBlank() },
+                    isSelf = true,
+                    labelPaint = labelPaint
+                )
+                drawSimsPlumbob3D(
+                    cam = cam,
+                    x = playerX,
+                    z = playerZ,
+                    mood = simMood,
+                    timeSec = timeSec
+                )
+            }
         }
 
         items.sortByDescending { it.depth }

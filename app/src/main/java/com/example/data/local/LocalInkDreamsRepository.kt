@@ -2,9 +2,11 @@ package com.example.data.local
 
 import android.content.Context
 import com.example.data.model.ChatMessage
+import com.example.data.model.FurnitureKind
 import com.example.data.model.LiteraryBackground
 import com.example.data.model.LocalAccountSummary
 import com.example.data.model.Manuscript
+import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
 import com.example.data.model.SIGNABLE_AUTHORS
@@ -327,6 +329,44 @@ class LocalInkDreamsRepository(
                 updatedAtMs = now
             )
             dao.upsertProfile(sanitized.toEntity(now))
+            ensureStarterHomeSeeded(sanitized.userId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ensureStarterHomeSeeded(userId: String) {
+        if (dao.countHomeFurniture(userId) > 0) return
+        val now = System.currentTimeMillis()
+        val starters = listOf(
+            PlacedFurniture("home_desk_$userId", userId, FurnitureKind.DESK, gridX = 1, gridZ = 0, rotationQuarter = 0),
+            PlacedFurniture("home_bed_$userId", userId, FurnitureKind.BED, gridX = 4, gridZ = 0, rotationQuarter = 0),
+            PlacedFurniture("home_lamp_$userId", userId, FurnitureKind.LAMP, gridX = 0, gridZ = 0, rotationQuarter = 0),
+            PlacedFurniture("home_plant_$userId", userId, FurnitureKind.PLANT, gridX = 5, gridZ = 2, rotationQuarter = 0)
+        )
+        starters.forEach { dao.upsertHomeFurniture(it.toEntity(now)) }
+    }
+
+    fun observeHomeFurniture(userId: String): Flow<List<PlacedFurniture>> =
+        dao.observeHomeFurniture(userId).map { list -> list.map { it.toModel() } }
+
+    suspend fun upsertHomeFurniture(item: PlacedFurniture): Result<Unit> {
+        return try {
+            dao.upsertHomeFurniture(item.toEntity())
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteHomeFurniture(itemId: String): Result<Unit> {
+        return try {
+            dao.deleteHomeFurniture(itemId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -344,12 +384,18 @@ class LocalInkDreamsRepository(
                 money = (fields["money"] as? Number)?.toLong()?.coerceIn(0L, 100_000_000L) ?: current.money,
                 energy = (fields["energy"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.energy,
                 inspiration = (fields["inspiration"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.inspiration,
+                hygiene = (fields["hygiene"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.hygiene,
+                funNeed = (fields["funNeed"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.funNeed,
+                socialNeed = (fields["socialNeed"] as? Number)?.toInt()?.coerceIn(0, 100) ?: current.socialNeed,
                 reputation = (fields["reputation"] as? Number)?.toInt()?.coerceIn(0, 1_000_000) ?: current.reputation,
                 readers = (fields["readers"] as? Number)?.toInt()?.coerceIn(0, 100_000_000) ?: current.readers,
                 ownedRing = (fields["ownedRing"] as? String)?.take(60) ?: current.ownedRing,
                 spouseName = (fields["spouseName"] as? String)?.take(50) ?: current.spouseName,
                 spouseUid = (fields["spouseUid"] as? String)?.take(128) ?: current.spouseUid,
                 weddingVenue = (fields["weddingVenue"] as? String)?.take(60) ?: current.weddingVenue,
+                homeFloorStyle = (fields["homeFloorStyle"] as? String)?.take(40) ?: current.homeFloorStyle,
+                homeWallStyle = (fields["homeWallStyle"] as? String)?.take(40) ?: current.homeWallStyle,
+                homeTier = (fields["homeTier"] as? Number)?.toInt()?.coerceIn(1, 3) ?: current.homeTier,
                 posX = (fields["posX"] as? Number)?.toDouble() ?: current.posX,
                 posZ = (fields["posZ"] as? Number)?.toDouble() ?: current.posZ,
                 facing = (fields["facing"] as? Number)?.toDouble() ?: current.facing,

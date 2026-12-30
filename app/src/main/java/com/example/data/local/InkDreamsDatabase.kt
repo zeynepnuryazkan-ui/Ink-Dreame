@@ -14,9 +14,10 @@ import androidx.room.RoomDatabase
         PlayerPresenceEntity::class,
         ChatMessageEntity::class,
         SocialEventEntity::class,
-        ShowcaseBookEntity::class
+        ShowcaseBookEntity::class,
+        HomeFurnitureEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class InkDreamsDatabase : RoomDatabase() {

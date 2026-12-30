@@ -98,4 +98,17 @@ interface InkDreamsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertShowcaseBook(book: ShowcaseBookEntity)
+
+    // --- Home Furniture (Sims 4 Build/Buy) ---
+    @Query("SELECT * FROM home_furniture WHERE userId = :userId ORDER BY createdAtMs ASC")
+    fun observeHomeFurniture(userId: String): Flow<List<HomeFurnitureEntity>>
+
+    @Query("SELECT COUNT(*) FROM home_furniture WHERE userId = :userId")
+    suspend fun countHomeFurniture(userId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHomeFurniture(item: HomeFurnitureEntity)
+
+    @Query("DELETE FROM home_furniture WHERE id = :itemId")
+    suspend fun deleteHomeFurniture(itemId: String)
 }

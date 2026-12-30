@@ -33,10 +33,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RotateLeft
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Star
@@ -73,14 +78,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.PlayerProfile
+import com.example.data.model.SimSpeed
 import com.example.data.model.TimeMood
 import com.example.data.model.VenueId
+import com.example.data.model.computeSimMood
 import com.example.data.model.reputationToStars
+import com.example.ui.panels.BuildBuyDock
 import com.example.ui.panels.DistrictMapSheet
 import com.example.ui.panels.JewelerDialog
 import com.example.ui.panels.OfflineWelcomeDialog
 import com.example.ui.panels.PublishingSheet
 import com.example.ui.panels.ShowcaseSheet
+import com.example.ui.panels.SimNeedsPopover
+import com.example.ui.panels.SimsPieActionCard
 import com.example.ui.panels.SocialSheet
 import com.example.ui.panels.WritingDeskOverlay
 import com.example.ui.theme.BrassGold
@@ -131,11 +141,27 @@ fun GameWorldScreen(
     val offlineSummary by viewModel.offlineSummary.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
 
+    // Sims 4 simulation states
+    val homeFurniture by viewModel.homeFurniture.collectAsStateWithLifecycle()
+    val simSpeed by viewModel.simSpeed.collectAsStateWithLifecycle()
+    val isBuildMode by viewModel.isBuildMode.collectAsStateWithLifecycle()
+    val selectedBuildKind by viewModel.selectedBuildKind.collectAsStateWithLifecycle()
+    val buildRotation by viewModel.buildRotation.collectAsStateWithLifecycle()
+    val selectedFurnitureId by viewModel.selectedFurnitureId.collectAsStateWithLifecycle()
+    val worldTapTarget by viewModel.worldTapTarget.collectAsStateWithLifecycle()
+    val nearestFurniture by viewModel.nearestFurniture.collectAsStateWithLifecycle()
+    val showNeedsPopover by viewModel.showNeedsPopover.collectAsStateWithLifecycle()
+
     val pendingSocialCount = socialEvents.count { it.toUid == profile.userId && it.status == "PENDING" }
     val fameStars = reputationToStars(profile.reputation)
+    val simMood = remember(profile, isSeated) { computeSimMood(profile, isSeated) }
+    val selectedFurniture = remember(homeFurniture, selectedFurnitureId) {
+        homeFurniture.firstOrNull { it.id == selectedFurnitureId }
+    }
+    val comfortScore = remember(homeFurniture) { homeFurniture.sumOf { it.kind.comfortScore } }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-bleed live 3D 4-district Istanbul open world
+        // Full-bleed live 3D 4-district Istanbul open world + cutaway Sims 4 home lot
         ModaWorldCanvas(
             profile = profile,
             playerX = playerX,
@@ -145,6 +171,10 @@ fun GameWorldScreen(
             isSprinting = isSprinting,
             isSeated = isSeated,
             typingPulse = typingPulse,
+            simMood = simMood,
+            isBuildMode = isBuildMode,
+            selectedFurnitureId = selectedFurnitureId,
+            placedFurniture = homeFurniture,
             cameraYaw = cameraYaw,
             cameraZoom = cameraZoom,
             timeSec = worldTime,
@@ -154,11 +184,78 @@ fun GameWorldScreen(
             onlinePlayers = onlinePlayers,
             nearestVenue = nearestVenue,
             gpsTarget = gpsTarget,
-            onGroundTap = viewModel::onGroundTap
+            onGroundTap = viewModel::onGroundTap,
+            onNpcTap = viewModel::onNpcTap,
+            onFurnitureTap = viewModel::onFurnitureTap,
+            onHomeGridTap = viewModel::onHomeGridTap
         )
 
-        if (!isSeated && activePanel == ActivePanel.NONE) {
-            // Top HUD: Left = GTA-style cash/fame/bars + quick pills, Right = Radar Minimap + sign-out
+        // Build/Buy Mode Overlay (Sims 4 House Customizer)
+        if (isBuildMode && activePanel == ActivePanel.NONE) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = InkNavyDeep.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Home, contentDescription = null, tint = BrassGold, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text("Moda Evim · Seviye ${profile.homeTier}/3", style = MaterialTheme.typography.labelLarge, color = ParchmentLight)
+                            Text("Boş karelere dokunarak yerleştir", style = MaterialTheme.typography.labelSmall, color = Color(0xFF7BE8C6))
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = InkNavyDeep.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, ParchmentBorder.copy(alpha = 0.35f))
+                ) {
+                    Row {
+                        IconButton(onClick = { viewModel.rotateCamera(-0.35f) }) {
+                            Icon(Icons.Rounded.RotateLeft, contentDescription = "Kamerayı sola döndür", tint = ParchmentLight)
+                        }
+                        IconButton(onClick = { viewModel.rotateCamera(0.35f) }) {
+                            Icon(Icons.Rounded.RotateRight, contentDescription = "Kamerayı sağa döndür", tint = ParchmentLight)
+                        }
+                    }
+                }
+            }
+
+            BuildBuyDock(
+                profile = profile,
+                placedFurniture = homeFurniture,
+                selectedKind = selectedBuildKind,
+                buildRotation = buildRotation,
+                selectedItem = selectedFurniture,
+                onSelectKind = viewModel::selectBuildKind,
+                onRotateBuild = viewModel::rotateBuild,
+                onRotateSelectedItem = viewModel::rotateSelectedItem,
+                onSellSelectedItem = viewModel::sellSelectedItem,
+                onClearSelectedItem = viewModel::clearSelectedFurniture,
+                onApplyFloor = viewModel::applyHomeFloor,
+                onApplyWall = viewModel::applyHomeWall,
+                onUpgradeTier = viewModel::upgradeHomeTier,
+                onExitBuildMode = viewModel::exitBuildMode,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        // Live Simulation HUD
+        if (!isBuildMode && !isSeated && activePanel == ActivePanel.NONE) {
+            // Top HUD: Left = Status card (Cash, Mood Plumbob, Fame, 5 Needs) + Quick Pills, Right = Radar Minimap + Sign-out
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -171,33 +268,67 @@ fun GameWorldScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Author GTA-style Status Card
+                    // Sims 4 + GTA Author Status Card (tappable to open full 5-Need Popover)
                     Surface(
+                        onClick = viewModel::toggleNeedsPopover,
                         shape = RoundedCornerShape(16.dp),
-                        color = InkNavyDeep.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.5f)),
-                        shadowElevation = 6.dp
+                        color = InkNavyDeep.copy(alpha = 0.88f),
+                        border = BorderStroke(1.2.dp, parseHexColor(simMood.plumbobHex, BrassGold).copy(alpha = 0.78f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.testTag("status_needs_card")
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "${profile.money} ₺",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFE7BE68)
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.People, contentDescription = null, tint = Color(0xFF8CD5DE), modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("${onlinePlayers.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${profile.money} ₺",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFE7BE68)
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.People, contentDescription = null, tint = Color(0xFF8CD5DE), modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("${onlinePlayers.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
+                                    }
+                                }
+
+                                // Sims Plumbob Mood Pill
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = parseHexColor(simMood.badgeHex, InkNavy)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(parseHexColor(simMood.plumbobHex))
+                                        )
+                                        Text(
+                                            text = simMood.label,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = SurfaceWhite
+                                        )
+                                    }
                                 }
                             }
+
                             // 5-Star Literary Fame Row
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -208,25 +339,58 @@ fun GameWorldScreen(
                                         imageVector = if (i <= fameStars) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                                         contentDescription = null,
                                         tint = if (i <= fameStars) BrassGold else ParchmentLight.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("ŞÖHRET ${profile.reputation}", fontSize = 9.sp, color = ParchmentLight.copy(alpha = 0.72f), letterSpacing = 0.5.sp)
                             }
-                            // Energy & Inspiration slim bars
+
+                            // 5 Sims Needs slim gauges
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 MiniGauge(label = "EN", value = profile.energy, color = ModaSage, modifier = Modifier.weight(1f))
                                 MiniGauge(label = "İL", value = profile.inspiration, color = MarmaraTeal, modifier = Modifier.weight(1f))
+                                MiniGauge(label = "HJ", value = profile.hygiene, color = Color(0xFF4F93A8), modifier = Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MiniGauge(label = "EĞ", value = profile.funNeed, color = BrassGold, modifier = Modifier.weight(1f))
+                                MiniGauge(label = "SO", value = profile.socialNeed, color = Terracotta, modifier = Modifier.weight(1f))
                             }
                         }
                     }
 
-                    // Compact quick navigation pills
+                    // Compact quick navigation + Sims Build/Speed pills
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        QuickPill(
+                            icon = Icons.Rounded.Build,
+                            label = "İnşa Et",
+                            testTag = "build_mode_pill",
+                            highlight = nearestVenue == VenueId.STUDIO
+                        ) {
+                            viewModel.enterBuildMode()
+                        }
+                        QuickPill(
+                            icon = Icons.Rounded.Home,
+                            label = "Evim",
+                            testTag = "go_home_pill"
+                        ) {
+                            viewModel.goHome()
+                        }
+                        QuickPill(
+                            icon = when (simSpeed) {
+                                SimSpeed.PAUSED -> Icons.Rounded.Pause
+                                SimSpeed.NORMAL -> Icons.Rounded.PlayArrow
+                                SimSpeed.FAST, SimSpeed.ULTRA -> Icons.Rounded.FastForward
+                            },
+                            label = simSpeed.label,
+                            testTag = "sim_speed_pill",
+                            highlight = simSpeed != SimSpeed.NORMAL
+                        ) {
+                            viewModel.cycleSimSpeed()
+                        }
                         QuickPill(Icons.Rounded.AutoStories, "Dosya (${manuscripts.size})", "nav_publishing_pill") {
                             viewModel.openPanel(ActivePanel.PUBLISHING)
                         }
@@ -303,7 +467,7 @@ fun GameWorldScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 158.dp, start = 24.dp, end = 24.dp)
+                    .padding(top = 188.dp, start = 24.dp, end = 24.dp)
             ) {
                 districtBanner?.let { district ->
                     Surface(
@@ -431,34 +595,111 @@ fun GameWorldScreen(
                         }
                     }
 
-                    // Contextual Venue Interact Button
-                    nearestVenue?.let { venue ->
+                    // Contextual Home Furniture OR Venue Interact Button
+                    val nearbyFurn = nearestFurniture
+                    if (nearbyFurn != null) {
                         Button(
-                            onClick = { viewModel.interactWithNearestVenue() },
+                            onClick = { viewModel.useFurniture(nearbyFurn) },
                             shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Terracotta),
+                            colors = ButtonDefaults.buttonColors(containerColor = ModaSage),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
                             modifier = Modifier
                                 .height(54.dp)
-                                .testTag("interact_venue_button")
+                                .testTag("interact_furniture_button")
                         ) {
                             Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = if (venue.hasDesk) "Masaya Otur & Yaz" else venue.title,
+                                    text = nearbyFurn.kind.actionLabel,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = SurfaceWhite
                                 )
                                 Text(
-                                    text = "${venue.district.shortTitle} · ${venue.subtitle}",
+                                    text = "${nearbyFurn.kind.label} · ${nearbyFurn.kind.needHint}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ParchmentLight.copy(alpha = 0.88f)
                                 )
                             }
                         }
+                    } else {
+                        nearestVenue?.let { venue ->
+                            val isHome = venue == VenueId.STUDIO
+                            Button(
+                                onClick = {
+                                    if (isHome) viewModel.enterBuildMode()
+                                    else viewModel.interactWithNearestVenue()
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (isHome) MarmaraTeal else Terracotta),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
+                                modifier = Modifier
+                                    .height(54.dp)
+                                    .testTag("interact_venue_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isHome) Icons.Rounded.Build else Icons.Rounded.TouchApp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = when {
+                                            isHome -> "Ev İnşa & Dekor"
+                                            venue.hasDesk -> "Masaya Otur & Yaz"
+                                            else -> venue.title
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = SurfaceWhite
+                                    )
+                                    Text(
+                                        text = "${venue.district.shortTitle} · ${venue.subtitle}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ParchmentLight.copy(alpha = 0.88f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+            }
+
+            // Sims 4 Pie-Menu Card when tapping an NPC or Furniture item in the 3D world
+            worldTapTarget?.let { target ->
+                SimsPieActionCard(
+                    target = target,
+                    profile = profile,
+                    onDismiss = viewModel::dismissTapTarget,
+                    onUseFurniture = viewModel::useFurniture,
+                    onEditFurnitureInBuild = { item -> viewModel.enterBuildMode(item.id) },
+                    onNpcGreet = viewModel::npcGreet,
+                    onNpcDeepTalk = viewModel::npcDeepTalk,
+                    onNpcJoke = viewModel::npcJoke,
+                    onNpcBuyCoffee = viewModel::buyCoffeeFor,
+                    onOpenSocialWithNpc = {
+                        viewModel.dismissTapTarget()
+                        viewModel.openPanel(ActivePanel.SOCIAL)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 20.dp)
+                )
+            }
+
+            // Sims 4 Needs & Mood Popover
+            if (showNeedsPopover) {
+                SimNeedsPopover(
+                    profile = profile,
+                    mood = simMood,
+                    comfortScore = comfortScore,
+                    onGoHome = viewModel::goHome,
+                    onOpenBuild = { viewModel.enterBuildMode() },
+                    onClose = viewModel::closeNeedsPopover,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 20.dp)
+                )
             }
         }
 
@@ -470,7 +711,7 @@ fun GameWorldScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 156.dp, start = 20.dp, end = 20.dp)
+                .padding(top = if (isBuildMode) 68.dp else 186.dp, start = 20.dp, end = 20.dp)
         ) {
             toast?.let { t ->
                 Surface(
@@ -581,8 +822,9 @@ fun GameWorldScreen(
 
 @Composable
 private fun MiniGauge(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, fontSize = 9.sp, color = ParchmentLight.copy(alpha = 0.72f), fontWeight = FontWeight.Bold)
+    val barColor = if (value < 25) Color(0xFFD64545) else color
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, fontSize = 8.5.sp, color = ParchmentLight.copy(alpha = 0.78f), fontWeight = FontWeight.Bold)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -595,7 +837,7 @@ private fun MiniGauge(label: String, value: Int, color: Color, modifier: Modifie
                     .fillMaxWidth((value.coerceIn(0, 100) / 100f))
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(color)
+                    .background(barColor)
             )
         }
     }

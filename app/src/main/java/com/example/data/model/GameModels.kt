@@ -103,7 +103,7 @@ enum class VenueId(
     val qualityBonus: Int = 0,
     val hasDesk: Boolean = false
 ) {
-    STUDIO("Moda Stüdyom", "Ev & yazı masan", IstanbulDistrict.MODA_BAHARIYE, -22f, -12f, 8.5f, 7f, 7.2f, "#9F4D3A", "#F2E6D0", 8, true),
+    STUDIO("Moda Evim", "Kişisel evin & inşa alanı", IstanbulDistrict.MODA_BAHARIYE, -23f, -11.5f, 12.6f, 9.6f, 6.2f, "#9F4D3A", "#F2E6D0", 12, true),
     LIBRARY("Moda Halk Kütüphanesi", "+%25 yazı kalite bonusu", IstanbulDistrict.MODA_BAHARIYE, -7f, -13f, 10.5f, 7.5f, 8.6f, "#3A5A6B", "#ECE5D5", 25, true),
     COFFEE("Bahariye Kahve Evi", "+%12 kalite & sıcak kahve", IstanbulDistrict.MODA_BAHARIYE, 14f, -12f, 8.5f, 7f, 5.8f, "#B96A42", "#F5E9D6", 12, true),
     BOOKSTALL("Selin Hanım'ın Tezgâhı", "İmzalı satış & kitapçılık", IstanbulDistrict.MODA_BAHARIYE, -19f, 6.8f, 6.5f, 4.5f, 3.6f, "#2F6E7E", "#E9D9BA"),
@@ -241,10 +241,13 @@ data class PlayerProfile(
     val money: Long = 9500L,
     val energy: Int = 92,
     val inspiration: Int = 82,
+    val hygiene: Int = 88,
+    val funNeed: Int = 80,
+    val socialNeed: Int = 78,
     val reputation: Int = 12,
     val readers: Int = 25,
-    val posX: Double = -12.0,
-    val posZ: Double = -4.0,
+    val posX: Double = -23.0,
+    val posZ: Double = -5.4,
     val facing: Double = 0.0,
     val skinTone: String = "#E4B896",
     val hairStyle: String = "WAVY",
@@ -257,6 +260,9 @@ data class PlayerProfile(
     val spouseName: String = "",
     val spouseUid: String = "",
     val weddingVenue: String = "",
+    val homeFloorStyle: String = HomeFloorStyle.OAK_PARQUET.name,
+    val homeWallStyle: String = HomeWallStyle.WARM_PLASTER.name,
+    val homeTier: Int = 1,
     val lastSeenMs: Long = 0L,
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis()
@@ -465,4 +471,126 @@ fun reputationToStars(reputation: Int): Int = when {
     reputation >= 10 -> 1
     else -> 0
 }
+
+// --- Sims 4 Inspired Moods, Needs, Speeds & Buildable Home Models ---
+
+enum class SimMood(
+    val label: String,
+    val plumbobHex: String,
+    val badgeHex: String,
+    val subtitle: String
+) {
+    FOCUSED("Odaklı", "#4675D8", "#2B4C8C", "Yazı masasında tam konsantrasyon"),
+    INSPIRED("İlhamlı", "#35B5C4", "#1F6D78", "Yeni cümleler su gibi akıyor"),
+    ENERGIZED("Enerjik", "#62C370", "#2E7D43", "Moda'yı keşfetmeye hazır"),
+    HAPPY("Mutlu", "#56C24A", "#3B7E34", "Her şey yolunda gidiyor"),
+    TIRED("Yorgun / Bakımsız", "#E59535", "#9C5A16", "Evinde dinlenme veya duş zamanı"),
+    STRESSED("Tükenmiş", "#D64545", "#8F2626", "İhtiyaçları acilen karşıla")
+}
+
+fun computeSimMood(profile: PlayerProfile, isSeated: Boolean): SimMood {
+    val lowest = minOf(profile.energy, profile.hygiene, profile.funNeed, profile.socialNeed)
+    return when {
+        lowest < 15 -> SimMood.STRESSED
+        lowest < 32 -> SimMood.TIRED
+        isSeated -> SimMood.FOCUSED
+        profile.inspiration >= 75 -> SimMood.INSPIRED
+        profile.energy >= 78 && profile.funNeed >= 68 -> SimMood.ENERGIZED
+        else -> SimMood.HAPPY
+    }
+}
+
+enum class SimSpeed(val label: String, val multiplier: Float) {
+    PAUSED("Duraklat", 0f),
+    NORMAL("1x", 1f),
+    FAST("2x", 2.2f),
+    ULTRA("3x", 4.0f)
+}
+
+enum class HomeFloorStyle(
+    val label: String,
+    val primaryHex: String,
+    val altHex: String,
+    val price: Long
+) {
+    OAK_PARQUET("Meşe Parke", "#B98B5A", "#A87B4C", 0L),
+    VINTAGE_TILE("Moda Karo", "#DDD3BE", "#C2B49A", 350L),
+    MARBLE_MOSAIC("Mermer Mozaik", "#EAE8E3", "#CED6DC", 650L),
+    ANATOLIAN_RUG("Kilim Desen", "#9F4D3A", "#C99A4E", 500L)
+}
+
+enum class HomeWallStyle(
+    val label: String,
+    val wallHex: String,
+    val trimHex: String,
+    val price: Long
+) {
+    WARM_PLASTER("Krem Alçı", "#F2E6D0", "#D5C5AA", 0L),
+    SAGE_PAINT("Adaçayı Duvar", "#C5D4C8", "#94AC99", 300L),
+    LOFT_BRICK("Tuğla Loft", "#A85E4C", "#7C4234", 550L),
+    NAVY_SALON("Gece Laciverti", "#364A5E", "#C99A4E", 750L)
+}
+
+enum class FurnitureKind(
+    val label: String,
+    val price: Long,
+    val actionLabel: String,
+    val needHint: String,
+    val primaryHex: String,
+    val accentHex: String,
+    val comfortScore: Int
+) {
+    DESK("Meşe Yazı Masası", 450L, "Masaya Otur & Yaz", "+14% Kalite, +İlham", "#7A4E2F", "#F5E8CB", 10),
+    BED("Rahat Karyola", 900L, "Uyu & Dinlen", "+48 Enerji", "#2F6E7E", "#FBF6EC", 16),
+    SOFA("Kadife Koltuk", 700L, "Dinlen & Hayal Kur", "+24 Enerji, +20 Eğlence", "#A84A35", "#E2B862", 14),
+    BOOKCASE("Ceviz Kitaplık", 650L, "Kitap Oku", "+26 İlham, +18 Eğlence", "#5C3A21", "#C99A4E", 12),
+    ESPRESSO("Espresso Barı", 550L, "Espresso Yap", "+24 Enerji, +18 İlham", "#353C42", "#C99A4E", 11),
+    BATHTUB("Klasik Küvet", 800L, "Köpüklü Duş Al", "+55 Hijyen, +14 Eğlence", "#F7F5F0", "#8CD5DE", 15),
+    EASEL("Resim Şövalesi", 600L, "Tablo Çiz", "+28 İlham, +22 Eğlence, +₺", "#8C5E3C", "#E89B4E", 12),
+    PIANO("Kuyruklu Piyano", 1600L, "Piyano Çal", "+35 Eğlence, +20 İlham, +Şöhret", "#1E2228", "#FBF6EC", 24),
+    PLANT("Monstera Bitkisi", 220L, "Bitkiyi Sula", "+12 İlham, Oda Güzelliği", "#4F6F61", "#A84A35", 7),
+    LAMP("Pirinç Lambader", 260L, "Işığı Aç/Kıs", "+10 Konfor & Sıcak Işık", "#C99A4E", "#FFF2C2", 6)
+}
+
+data class PlacedFurniture(
+    val id: String,
+    val userId: String,
+    val kind: FurnitureKind,
+    val gridX: Int,
+    val gridZ: Int,
+    val rotationQuarter: Int = 0
+)
+
+const val HOME_LOT_CENTER_X = -23f
+const val HOME_LOT_CENTER_Z = -11.5f
+const val HOME_LOT_WIDTH = 12.6f
+const val HOME_LOT_DEPTH = 9.6f
+const val HOME_GRID_COLS = 6
+const val HOME_GRID_ROWS = 4
+const val HOME_TILE_W = 1.9f
+const val HOME_TILE_D = 2.0f
+
+fun homeGridToWorld(gridX: Int, gridZ: Int): Pair<Float, Float> {
+    val wx = HOME_LOT_CENTER_X + (gridX.coerceIn(0, HOME_GRID_COLS - 1) - (HOME_GRID_COLS - 1) * 0.5f) * HOME_TILE_W
+    val wz = HOME_LOT_CENTER_Z + (gridZ.coerceIn(0, HOME_GRID_ROWS - 1) - (HOME_GRID_ROWS - 1) * 0.5f) * HOME_TILE_D
+    return wx to wz
+}
+
+fun worldToHomeGrid(wx: Float, wz: Float): Pair<Int, Int>? {
+    val minX = HOME_LOT_CENTER_X - HOME_GRID_COLS * HOME_TILE_W * 0.5f
+    val maxX = HOME_LOT_CENTER_X + HOME_GRID_COLS * HOME_TILE_W * 0.5f
+    val minZ = HOME_LOT_CENTER_Z - HOME_GRID_ROWS * HOME_TILE_D * 0.5f
+    val maxZ = HOME_LOT_CENTER_Z + HOME_GRID_ROWS * HOME_TILE_D * 0.5f
+    if (wx < minX || wx > maxX || wz < minZ || wz > maxZ) return null
+    val gx = ((wx - minX) / HOME_TILE_W).toInt().coerceIn(0, HOME_GRID_COLS - 1)
+    val gz = ((wz - minZ) / HOME_TILE_D).toInt().coerceIn(0, HOME_GRID_ROWS - 1)
+    return gx to gz
+}
+
+sealed interface WorldTapTarget {
+    data class NpcAuthor(val presence: PlayerPresence) : WorldTapTarget
+    data class HomeFurniture(val item: PlacedFurniture) : WorldTapTarget
+    data class DistrictVenue(val venue: VenueId) : WorldTapTarget
+}
+
 

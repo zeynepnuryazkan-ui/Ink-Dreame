@@ -5,12 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.LocalInkDreamsRepository
 import com.example.data.model.ChatMessage
+import com.example.data.model.FurnitureKind
 import com.example.data.model.GameToast
+import com.example.data.model.HOME_LOT_CENTER_X
+import com.example.data.model.HOME_LOT_CENTER_Z
+import com.example.data.model.HomeFloorStyle
+import com.example.data.model.HomeWallStyle
 import com.example.data.model.IstanbulDistrict
 import com.example.data.model.LiteraryBackground
 import com.example.data.model.Manuscript
 import com.example.data.model.OfflineSummary
 import com.example.data.model.PedestrianState
+import com.example.data.model.PlacedFurniture
 import com.example.data.model.PlayerPresence
 import com.example.data.model.PlayerProfile
 import com.example.data.model.PublisherHouse
@@ -19,12 +25,15 @@ import com.example.data.model.PublishingStage
 import com.example.data.model.RingOption
 import com.example.data.model.ShowcaseBook
 import com.example.data.model.SignableAuthor
+import com.example.data.model.SimSpeed
 import com.example.data.model.SocialEvent
 import com.example.data.model.TimeMood
 import com.example.data.model.VehicleKind
 import com.example.data.model.VehicleState
 import com.example.data.model.VenueId
+import com.example.data.model.WorldTapTarget
 import com.example.data.model.districtAt
+import com.example.data.model.homeGridToWorld
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,6 +119,14 @@ class GameViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val homeFurniture: StateFlow<List<PlacedFurniture>> = repository.observeHomeFurniture(currentUserId)
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Furniture flow error", error)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     private val _isCreatingCharacter = MutableStateFlow(false)
     val isCreatingCharacter = _isCreatingCharacter.asStateFlow()
 
@@ -180,6 +197,31 @@ class GameViewModel(
     private val _toast = MutableStateFlow<GameToast?>(null)
     val toast = _toast.asStateFlow()
 
+    // Sims 4 Build/Buy, Needs, Speed & Pie-Menu states
+    private val _simSpeed = MutableStateFlow(SimSpeed.NORMAL)
+    val simSpeed = _simSpeed.asStateFlow()
+
+    private val _isBuildMode = MutableStateFlow(false)
+    val isBuildMode = _isBuildMode.asStateFlow()
+
+    private val _selectedBuildKind = MutableStateFlow(FurnitureKind.SOFA)
+    val selectedBuildKind = _selectedBuildKind.asStateFlow()
+
+    private val _buildRotation = MutableStateFlow(0)
+    val buildRotation = _buildRotation.asStateFlow()
+
+    private val _selectedFurnitureId = MutableStateFlow<String?>(null)
+    val selectedFurnitureId = _selectedFurnitureId.asStateFlow()
+
+    private val _worldTapTarget = MutableStateFlow<WorldTapTarget?>(null)
+    val worldTapTarget = _worldTapTarget.asStateFlow()
+
+    private val _nearestFurniture = MutableStateFlow<PlacedFurniture?>(null)
+    val nearestFurniture = _nearestFurniture.asStateFlow()
+
+    private val _showNeedsPopover = MutableStateFlow(false)
+    val showNeedsPopover = _showNeedsPopover.asStateFlow()
+
     val vehicles = listOf(
         VehicleState(1, VehicleKind.TAXI, -28f, -1.0f, -60f, 60f, 1f, 9.2f, "#F2BE22"),
         VehicleState(2, VehicleKind.TAXI, 24f, -3.2f, -60f, 60f, -1f, 10.6f, "#F2BE22"),
@@ -208,14 +250,19 @@ class GameViewModel(
     private var joystickX = 0f
     private var joystickY = 0f
     private var walkTarget: Pair<Float, Float>? = null
+    private var pendingFurnitureUse: PlacedFurniture? = null
     private var lastPositionSynced = false
     private var offlineChecked = false
     private var lastPresencePushMs = 0L
     private var lastPipelineTickMs = System.currentTimeMillis()
+    private var lastNeedsDecayMs = System.currentTimeMillis()
     private var typingDecay = 0f
 
     init {
-        viewModelScope.launch { repository.ensureWorldSeeded() }
+        viewModelScope.launch {
+            repository.ensureWorldSeeded()
+            repository.ensureStarterHomeSeeded(currentUserId)
+        }
         startWorldLoop()
         observeInitialProfileLoad()
     }
@@ -304,26 +351,30 @@ class GameViewModel(
             var lastFrameMs = System.currentTimeMillis()
             while (true) {
                 val now = System.currentTimeMillis()
-                val dt = ((now - lastFrameMs) / 1000f).coerceIn(0.01f, 0.1f)
+                val rawDt = ((now - lastFrameMs) / 1000f).coerceIn(0.01f, 0.1f)
                 lastFrameMs = now
-                _worldTime.value += dt
+                val speedMul = _simSpeed.value.multiplier
+                val simDt = rawDt * speedMul
+                _worldTime.value += rawDt
 
-                // Moving Istanbul traffic: taxis, van, red nostalgic tram & Marmara ferry
-                for (v in vehicles) {
-                    v.x += v.dir * v.speed * dt
-                    if (v.dir > 0f && v.x > v.maxX) v.x = v.minX
-                    if (v.dir < 0f && v.x < v.minX) v.x = v.maxX
+                if (speedMul > 0f) {
+                    // Moving Istanbul traffic: taxis, van, red nostalgic tram & Marmara ferry
+                    for (v in vehicles) {
+                        v.x += v.dir * v.speed * simDt
+                        if (v.dir > 0f && v.x > v.maxX) v.x = v.minX
+                        if (v.dir < 0f && v.x < v.minX) v.x = v.maxX
+                    }
+
+                    // Moving ambient pedestrians
+                    for (ped in pedestrians) {
+                        ped.x += ped.dir * ped.speed * simDt
+                        if (ped.x > ped.maxX) ped.dir = -1f
+                        if (ped.x < ped.minX) ped.dir = 1f
+                    }
                 }
 
-                // Moving ambient pedestrians
-                for (ped in pedestrians) {
-                    ped.x += ped.dir * ped.speed * dt
-                    if (ped.x > ped.maxX) ped.dir = -1f
-                    if (ped.x < ped.minX) ped.dir = 1f
-                }
-
-                // Player movement if not seated
-                if (!_isSeated.value) {
+                // Player movement if not seated and not in build mode
+                if (!_isSeated.value && !_isBuildMode.value) {
                     var mx = joystickX
                     var mz = joystickY
                     val target = walkTarget
@@ -331,20 +382,25 @@ class GameViewModel(
                         val dx = target.first - _playerX.value
                         val dz = target.second - _playerZ.value
                         val dist = hypot(dx, dz)
-                        if (dist > 0.35f) {
+                        if (dist > 0.45f) {
                             mx = dx / dist
                             mz = dz / dist
                         } else {
                             walkTarget = null
+                            pendingFurnitureUse?.let { item ->
+                                pendingFurnitureUse = null
+                                executeFurnitureEffect(item)
+                            }
                         }
                     } else if (hypot(mx, mz) >= 0.08f) {
                         walkTarget = null
+                        pendingFurnitureUse = null
                     }
 
                     val mag = hypot(mx, mz)
                     if (mag > 0.08f) {
-                        val speed = if (_isSprinting.value) 14.5f else 9.0f
-                        val nextX = (_playerX.value + mx * speed * dt).coerceIn(-54f, 54f)
+                        val moveSpeed = (if (_isSprinting.value) 14.5f else 9.0f) * speedMul.coerceAtLeast(1f)
+                        val nextX = (_playerX.value + mx * moveSpeed * rawDt).coerceIn(-54f, 54f)
                         val onMarriagePier = kotlin.math.abs(nextX) <= 3.6f
                         val onFerryPier = nextX in -30.0f..-22.0f
                         val maxZ = when {
@@ -352,7 +408,7 @@ class GameViewModel(
                             onFerryPier -> 25f
                             else -> 13.4f
                         }
-                        val nextZ = (_playerZ.value + mz * speed * dt).coerceIn(-39f, maxZ)
+                        val nextZ = (_playerZ.value + mz * moveSpeed * rawDt).coerceIn(-39f, maxZ)
                         _playerX.value = nextX
                         _playerZ.value = nextZ
                         _playerFacing.value = atan2(mx, mz)
@@ -366,7 +422,7 @@ class GameViewModel(
 
                 // Typing hands animation decay
                 if (typingDecay > 0f) {
-                    typingDecay = (typingDecay - dt).coerceAtLeast(0f)
+                    typingDecay = (typingDecay - rawDt).coerceAtLeast(0f)
                     _typingPulse.value = sin(_worldTime.value * 24f)
                 } else {
                     _typingPulse.value = 0f
@@ -389,6 +445,19 @@ class GameViewModel(
                     }
                 }
 
+                // Find nearest interactive home furniture when in/near home lot
+                val insideHomeLot = kotlin.math.abs(_playerX.value - HOME_LOT_CENTER_X) <= 7.2f &&
+                    kotlin.math.abs(_playerZ.value - HOME_LOT_CENTER_Z) <= 5.8f
+                _nearestFurniture.value = if (insideHomeLot) {
+                    homeFurniture.value.minByOrNull { item ->
+                        val (fx, fz) = homeGridToWorld(item.gridX, item.gridZ)
+                        hypot(_playerX.value - fx, _playerZ.value - fz)
+                    }?.takeIf { item ->
+                        val (fx, fz) = homeGridToWorld(item.gridX, item.gridZ)
+                        hypot(_playerX.value - fx, _playerZ.value - fz) < 2.25f
+                    }
+                } else null
+
                 // Find nearest interactive venue
                 var closest: VenueId? = null
                 var closestDist = 6.6f
@@ -409,14 +478,37 @@ class GameViewModel(
                     pushPresence(currentProfile, force = false)
                 }
 
-                // Real-time publishing stage progress tick every 3.5s
-                if (currentProfile != null && now - lastPipelineTickMs > 3500L) {
+                // Real-time publishing stage progress tick (scaled by SimSpeed)
+                val pipeInterval = (3500f / speedMul.coerceAtLeast(0.5f)).toLong()
+                if (currentProfile != null && speedMul > 0f && now - lastPipelineTickMs > pipeInterval) {
                     lastPipelineTickMs = now
                     tickPublishingPipeline(currentProfile)
                 }
 
+                // Sims-style Needs tick (gentle decay + home comfort aura)
+                val needsInterval = (14000f / speedMul.coerceAtLeast(0.5f)).toLong()
+                if (currentProfile != null && speedMul > 0f && now - lastNeedsDecayMs > needsInterval) {
+                    lastNeedsDecayMs = now
+                    tickSimNeeds(currentProfile)
+                }
+
                 delay(32L)
             }
+        }
+    }
+
+    private fun tickSimNeeds(profile: PlayerProfile) {
+        viewModelScope.launch {
+            val comfortBonus = if (kotlin.math.abs(_playerX.value - HOME_LOT_CENTER_X) <= 7f) 1 else 0
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "energy" to (profile.energy - 1).coerceIn(5, 100),
+                    "hygiene" to (profile.hygiene - 1).coerceIn(5, 100),
+                    "funNeed" to (profile.funNeed - 1 + comfortBonus).coerceIn(5, 100),
+                    "socialNeed" to (profile.socialNeed - 1).coerceIn(5, 100)
+                )
+            )
         }
     }
 
@@ -487,7 +579,336 @@ class GameViewModel(
     }
 
     fun onGroundTap(gx: Float, gz: Float) {
+        _worldTapTarget.value = null
+        pendingFurnitureUse = null
         walkTarget = gx to gz
+    }
+
+    fun onNpcTap(npc: PlayerPresence) {
+        _worldTapTarget.value = WorldTapTarget.NpcAuthor(npc)
+    }
+
+    fun onFurnitureTap(item: PlacedFurniture) {
+        if (_isBuildMode.value) {
+            _selectedFurnitureId.value = item.id
+        } else {
+            _worldTapTarget.value = WorldTapTarget.HomeFurniture(item)
+        }
+    }
+
+    fun dismissTapTarget() {
+        _worldTapTarget.value = null
+    }
+
+    fun toggleNeedsPopover() {
+        _showNeedsPopover.value = !_showNeedsPopover.value
+    }
+
+    fun closeNeedsPopover() {
+        _showNeedsPopover.value = false
+    }
+
+    fun cycleSimSpeed() {
+        val all = SimSpeed.entries
+        val next = all[(_simSpeed.value.ordinal + 1) % all.size]
+        _simSpeed.value = next
+        showToast("Simülasyon Hızı: ${next.label}", "#2F6E7E")
+    }
+
+    fun goHome() {
+        _showNeedsPopover.value = false
+        _worldTapTarget.value = null
+        _isSeated.value = false
+        _activePanel.value = ActivePanel.NONE
+        _playerX.value = HOME_LOT_CENTER_X
+        _playerZ.value = -5.4f
+        walkTarget = null
+        showToast("Moda Evim'e geldin!", "#4F6F61")
+    }
+
+    // --- Sims 4 Build / Buy Mode ---
+    fun enterBuildMode(selectedItemId: String? = null) {
+        _showNeedsPopover.value = false
+        _worldTapTarget.value = null
+        _isSeated.value = false
+        _activePanel.value = ActivePanel.NONE
+        _isBuildMode.value = true
+        _selectedFurnitureId.value = selectedItemId
+        _playerX.value = HOME_LOT_CENTER_X
+        _playerZ.value = -5.4f
+        walkTarget = null
+    }
+
+    fun exitBuildMode() {
+        _isBuildMode.value = false
+        _selectedFurnitureId.value = null
+    }
+
+    fun selectBuildKind(kind: FurnitureKind) {
+        _selectedBuildKind.value = kind
+    }
+
+    fun rotateBuild() {
+        _buildRotation.value = (_buildRotation.value + 1) % 4
+    }
+
+    fun clearSelectedFurniture() {
+        _selectedFurnitureId.value = null
+    }
+
+    fun onHomeGridTap(gridX: Int, gridZ: Int) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        val existing = homeFurniture.value.firstOrNull { it.gridX == gridX && it.gridZ == gridZ }
+        if (existing != null) {
+            _selectedFurnitureId.value = existing.id
+            return
+        }
+        val kind = _selectedBuildKind.value
+        if (profile.money < kind.price) {
+            showToast("${kind.label} için ${kind.price} ₺ gerekli.", "#A84A35")
+            return
+        }
+        viewModelScope.launch {
+            val newId = "furn_${System.currentTimeMillis()}_${Random.nextInt(100, 999)}"
+            repository.updateProfileFields(currentUserId, mapOf("money" to (profile.money - kind.price)))
+            repository.upsertHomeFurniture(
+                PlacedFurniture(
+                    id = newId,
+                    userId = currentUserId,
+                    kind = kind,
+                    gridX = gridX,
+                    gridZ = gridZ,
+                    rotationQuarter = _buildRotation.value
+                )
+            )
+            showToast("${kind.label} yerleştirildi!", "#4F6F61")
+        }
+    }
+
+    fun rotateSelectedItem(item: PlacedFurniture) {
+        viewModelScope.launch {
+            repository.upsertHomeFurniture(item.copy(rotationQuarter = (item.rotationQuarter + 1) % 4))
+        }
+    }
+
+    fun sellSelectedItem(item: PlacedFurniture) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        val refund = (item.kind.price * 0.7f).toLong()
+        viewModelScope.launch {
+            repository.deleteHomeFurniture(item.id)
+            repository.updateProfileFields(currentUserId, mapOf("money" to (profile.money + refund)))
+            _selectedFurnitureId.value = null
+            showToast("${item.kind.label} satıldı (+${refund} ₺).", "#C99A4E")
+        }
+    }
+
+    fun applyHomeFloor(style: HomeFloorStyle) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        if (profile.homeFloorStyle == style.name) return
+        if (profile.money < style.price) {
+            showToast("${style.label} için ${style.price} ₺ gerekli.", "#A84A35")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "money" to (profile.money - style.price),
+                    "homeFloorStyle" to style.name
+                )
+            )
+            showToast("Zemin ${style.label} olarak güncellendi!", "#4F6F61")
+        }
+    }
+
+    fun applyHomeWall(style: HomeWallStyle) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        if (profile.homeWallStyle == style.name) return
+        if (profile.money < style.price) {
+            showToast("${style.label} için ${style.price} ₺ gerekli.", "#A84A35")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "money" to (profile.money - style.price),
+                    "homeWallStyle" to style.name
+                )
+            )
+            showToast("Duvar ${style.label} olarak boyandı!", "#4F6F61")
+        }
+    }
+
+    fun upgradeHomeTier() {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        if (profile.homeTier >= 3) return
+        val cost = if (profile.homeTier == 1) 2400L else 5500L
+        if (profile.money < cost) {
+            showToast("Ev yükseltmesi için $cost ₺ gerekli.", "#A84A35")
+            return
+        }
+        val nextTier = profile.homeTier + 1
+        viewModelScope.launch {
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "money" to (profile.money - cost),
+                    "homeTier" to nextTier,
+                    "reputation" to (profile.reputation + 18)
+                )
+            )
+            showToast("Tebrikler! Evin Seviye $nextTier oldu! +18 Şöhret", "#C99A4E")
+        }
+    }
+
+    // --- Sims 4 Furniture & NPC World Actions ---
+    fun useFurniture(item: PlacedFurniture) {
+        _worldTapTarget.value = null
+        val (fx, fz) = homeGridToWorld(item.gridX, item.gridZ)
+        val dist = hypot(_playerX.value - fx, _playerZ.value - fz)
+        if (dist > 2.2f) {
+            pendingFurnitureUse = item
+            walkTarget = fx to (fz + 1.0f)
+            showToast("${item.kind.label} yanına yürünüyor...", "#2F6E7E")
+        } else {
+            executeFurnitureEffect(item)
+        }
+    }
+
+    private fun executeFurnitureEffect(item: PlacedFurniture) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        if (item.kind == FurnitureKind.DESK) {
+            openWritingDesk(VenueId.STUDIO, null)
+            return
+        }
+        viewModelScope.launch {
+            when (item.kind) {
+                FurnitureKind.BED -> {
+                    repository.updateProfileFields(currentUserId, mapOf("energy" to (profile.energy + 48).coerceAtMost(100)))
+                    showToast("Zzz... Mışıl mışıl uyudun! +48 Enerji", "#4F6F61")
+                }
+                FurnitureKind.SOFA -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "energy" to (profile.energy + 24).coerceAtMost(100),
+                            "funNeed" to (profile.funNeed + 20).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Kadife koltukta keyif! +24 Enerji, +20 Eğlence", "#4F6F61")
+                }
+                FurnitureKind.BOOKCASE -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "inspiration" to (profile.inspiration + 26).coerceAtMost(100),
+                            "funNeed" to (profile.funNeed + 18).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Klasiklerden bölümler okudun! +26 İlham, +18 Eğlence", "#2F6E7E")
+                }
+                FurnitureKind.ESPRESSO -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "energy" to (profile.energy + 24).coerceAtMost(100),
+                            "inspiration" to (profile.inspiration + 18).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Taze espresso! +24 Enerji, +18 İlham", "#C99A4E")
+                }
+                FurnitureKind.BATHTUB -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "hygiene" to (profile.hygiene + 55).coerceAtMost(100),
+                            "funNeed" to (profile.funNeed + 14).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Sıcak köpüklü banyo! +55 Hijyen, +14 Eğlence", "#4F93A8")
+                }
+                FurnitureKind.EASEL -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "inspiration" to (profile.inspiration + 28).coerceAtMost(100),
+                            "funNeed" to (profile.funNeed + 22).coerceAtMost(100),
+                            "money" to (profile.money + 140L)
+                        )
+                    )
+                    showToast("Tuval tablo satıldı (+140 ₺)! +28 İlham", "#C99A4E")
+                }
+                FurnitureKind.PIANO -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "funNeed" to (profile.funNeed + 35).coerceAtMost(100),
+                            "inspiration" to (profile.inspiration + 20).coerceAtMost(100),
+                            "reputation" to (profile.reputation + 4)
+                        )
+                    )
+                    showToast("Marmara'ya karşı piyano resitali! +35 Eğlence, +4 Şöhret", "#C99A4E")
+                }
+                FurnitureKind.PLANT -> {
+                    repository.updateProfileFields(currentUserId, mapOf("inspiration" to (profile.inspiration + 12).coerceAtMost(100)))
+                    showToast("Bitkileri suladın, içini ferahlık kapladı! +12 İlham", "#4F6F61")
+                }
+                FurnitureKind.LAMP -> {
+                    repository.updateProfileFields(
+                        currentUserId,
+                        mapOf(
+                            "funNeed" to (profile.funNeed + 10).coerceAtMost(100),
+                            "inspiration" to (profile.inspiration + 10).coerceAtMost(100)
+                        )
+                    )
+                    showToast("Sıcak lambader ışığı odayı sardı!", "#C99A4E")
+                }
+                FurnitureKind.DESK -> Unit
+            }
+        }
+    }
+
+    fun npcGreet(npc: PlayerPresence) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        _worldTapTarget.value = null
+        walkTarget = (npc.posX.toFloat() - 1.4f) to npc.posZ.toFloat()
+        viewModelScope.launch {
+            repository.updateProfileFields(currentUserId, mapOf("socialNeed" to (profile.socialNeed + 20).coerceAtMost(100)))
+            showToast("${npc.penName} ile selamlaştın! +20 Sosyal", "#2F6E7E")
+        }
+    }
+
+    fun npcDeepTalk(npc: PlayerPresence) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        _worldTapTarget.value = null
+        walkTarget = (npc.posX.toFloat() - 1.4f) to npc.posZ.toFloat()
+        viewModelScope.launch {
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "socialNeed" to (profile.socialNeed + 28).coerceAtMost(100),
+                    "inspiration" to (profile.inspiration + 16).coerceAtMost(100)
+                )
+            )
+            repository.sendChatMessage(currentUserId, profile.penName, "${npc.penName} ile yeni roman fikirleri üzerine sohbet etti.", "CHAT")
+            showToast("${npc.penName} ile derin edebiyat sohbeti! +28 Sosyal, +16 İlham", "#4F6F61")
+        }
+    }
+
+    fun npcJoke(npc: PlayerPresence) {
+        val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
+        _worldTapTarget.value = null
+        viewModelScope.launch {
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "funNeed" to (profile.funNeed + 26).coerceAtMost(100),
+                    "socialNeed" to (profile.socialNeed + 16).coerceAtMost(100)
+                )
+            )
+            showToast("${npc.penName} kahkahalarla güldü! +26 Eğlence, +16 Sosyal", "#C99A4E")
+        }
     }
 
     fun rotateCamera(delta: Float) {
@@ -939,15 +1360,29 @@ class GameViewModel(
                 toName = target.penName,
                 eventType = "FRIEND_REQUEST",
                 note = "Moda'da tanışıp edebiyat konuşalım mı?"
-            ).onSuccess { showToast("${target.penName} adlı yazara arkadaşlık isteği gönderildi.", "#4F6F61") }
+            ).onSuccess {
+                repository.updateProfileFields(
+                    currentUserId,
+                    mapOf("socialNeed" to (profile.socialNeed + 16).coerceAtMost(100))
+                )
+                showToast("${target.penName} adlı yazara arkadaşlık isteği gönderildi.", "#4F6F61")
+            }
         }
     }
 
     fun buyCoffeeFor(target: PlayerPresence) {
         val profile = (profileState.value as? ProfileUiState.Ready)?.profile ?: return
         if (profile.money < 90L) return
+        _worldTapTarget.value = null
         viewModelScope.launch {
-            repository.updateProfileFields(currentUserId, mapOf("money" to (profile.money - 90L)))
+            repository.updateProfileFields(
+                currentUserId,
+                mapOf(
+                    "money" to (profile.money - 90L),
+                    "socialNeed" to (profile.socialNeed + 22).coerceAtMost(100),
+                    "inspiration" to (profile.inspiration + 14).coerceAtMost(100)
+                )
+            )
             repository.createSocialEvent(
                 fromUid = currentUserId,
                 fromName = profile.penName,
@@ -962,7 +1397,7 @@ class GameViewModel(
                 "${target.penName} adlı yazara kahve ısmarladı ☕",
                 "COFFEE"
             )
-            showToast("${target.penName} için kahve ısmarladın!", "#C99A4E")
+            showToast("${target.penName} için kahve ısmarladın! +22 Sosyal, +14 İlham", "#C99A4E")
         }
     }
 
